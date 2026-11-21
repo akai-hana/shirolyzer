@@ -83,14 +83,14 @@ target/release/shirolyzer analyze "$(cat layouts/shiro/layout.txt)" \
   --config layouts/shiro/config.yaml.bak
 ```
 
-Reproduce the run into a separate artifact directory (this avoids overwriting
+Reproduce the run into a generated artifact directory (this avoids overwriting
 the curated `layouts/shiro/` README):
 
 ```sh
 target/release/shirolyzer generate --layout shiro-repro --seed 382233130
 ```
 
-`generate --layout <name>` creates `layouts/<name>/` and writes the layout,
+`generate --layout <name>` creates `runs/<name>/` and writes the layout,
 config snapshot, generation record, analysis, README, and XKB files there.
 
 ## XKB

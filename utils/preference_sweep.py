@@ -78,7 +78,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--out-json",
         default=None,
-        help="output path (default: layouts/preference_sweep_<timestamp>.json)",
+        help="output path (default: runs/preference_sweep_<timestamp>.json)",
     )
     return parser
 
@@ -211,7 +211,7 @@ def main() -> int:
     out_path = (
         Path(args.out_json)
         if args.out_json
-        else ROOT / "layouts" / f"preference_sweep_{timestamp}.json"
+        else ROOT / "runs" / f"preference_sweep_{timestamp}.json"
     )
 
     records = []

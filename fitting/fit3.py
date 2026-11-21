@@ -24,7 +24,7 @@ for n in ("e_lat2", "e_unl", "e_dn2", "e_ov", "e_nd", "e_nd_rest", "e_ndgap", "s
 f = lambda x: FL.total_loss(np.clip(x, lo, hi), cfg, reg=REG)
 resume = output_parameters(f"pattern_parameters_{tag}.json")
 th0 = fit2.load_parameters(resume) if resume.exists() else fit2.load_parameters(
-    input_parameters("fit_seed_A.json" if disallow else "fit_seed_B.json"))
+    input_parameters("seed.json"))
 th0 = np.clip(th0, lo, hi)
 best, bl = th0, f(th0)
 print("start", bl, flush=True)

@@ -22,7 +22,10 @@ corpora/*/resources/*/
 corpora/*/tmp/
 corpora/*/.tmp/
 
-# Generated layout artifacts. Curated layouts must be unignored explicitly.
+# Generated run artifacts
+/runs/
+
+# Curated layout artifacts. Generated runs live in /runs/.
 /layouts/*
 !/layouts/README.md
 !/layouts/shiro/

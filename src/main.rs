@@ -181,7 +181,7 @@ struct GenerateArgs {
     /// Also start from every (allowed) layout in the references file
     #[arg(long = "seed-all-references")]
     seed_all_references: bool,
-    /// Name of the layout artifact directory under `layouts/`
+    /// Name of the generated artifact directory under `runs/`
     #[arg(long, alias = "name")]
     layout: Option<String>,
     #[arg(long = "primary-corpus", action = clap::ArgAction::Append)]

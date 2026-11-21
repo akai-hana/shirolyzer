@@ -133,7 +133,7 @@ pub fn run(args: CheckArgs) -> Result<()> {
     let baseline = args
         .baseline
         .map(Path::to_path_buf)
-        .unwrap_or_else(|| paths::config_dir().join("score_baseline.json"));
+        .unwrap_or_else(paths::score_baseline_file);
     let corpus_path = args
         .corpus
         .map(Path::to_path_buf)

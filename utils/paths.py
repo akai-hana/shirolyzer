@@ -13,8 +13,9 @@ CORPUS_ROOT = REPO_ROOT / "corpora"
 CONFIG_DIR = REPO_ROOT / "config"
 CONFIG_FILE = CONFIG_DIR / "config.yaml"
 MODEL_DIR = CONFIG_DIR / "model"
-RESULTS_DIR = REPO_ROOT / "layouts"
-XKB_DIR = REPO_ROOT / "layouts"
+RUNS_DIR = REPO_ROOT / "runs"
+RESULTS_DIR = RUNS_DIR
+XKB_DIR = RUNS_DIR
 REFERENCES_FILE = CONFIG_DIR / "references.toml"
 
 
@@ -34,8 +35,12 @@ def model_dir():
     return MODEL_DIR
 
 
+def runs_dir():
+    return RUNS_DIR
+
+
 def results_dir():
-    return RESULTS_DIR
+    return RUNS_DIR
 
 
 def _slug(value):
@@ -46,4 +51,4 @@ def _slug(value):
 def result_path(command, name=None, suffix=".txt"):
     """Return a default output path derived from the command and optional name."""
     stem = command if name is None else f"{command}_{_slug(name)}"
-    return RESULTS_DIR / f"{stem}{suffix}"
+    return RUNS_DIR / f"{stem}{suffix}"

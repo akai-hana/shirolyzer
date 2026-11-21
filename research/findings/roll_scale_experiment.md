@@ -26,7 +26,7 @@ prints the effective roll multiplier so a run records the change.
 
 ## Sweep
 
-Variants from `config/preference_variants.yaml`:
+Variants from `config/experiments/preference_variants.yaml`:
 
 ```text
 baseline, roll-scale-075, roll-scale-050, roll-scale-025, roll-off
@@ -135,7 +135,7 @@ Fixed-layout results on the shipped letters (Shai primary, Douglas secondary):
 | `sfs-tiers-neutral` | 4.505864 | 4.665966 | 2.677 | 0.758 | 1.897 | 0.022 | 0.000 | 0.000 | 0.000 |
 | `sfs-tiers-steep` | 4.547971 | 4.720283 | 1.991 | 0.708 | 1.279 | 0.004 | 0.000 | 0.000 | 0.000 |
 
-`config/preference_variants.yaml` contains the three variants. `sfs-tiers`
+`config/experiments/preference_variants.yaml` contains the three variants. `sfs-tiers`
 places `3-3-3` in tier 4 and `4-4-4` in tier 5; `sfs-tiers-neutral` keeps all
 same-rank triples in tier 2, which is the neutral multiplier under the standard
 weights.
@@ -284,7 +284,7 @@ analyzer values remain the comparison of record.
 
 ## Reproduction
 
-The sweep variants are kept in `config/preference_variants.yaml`. Re-run a
+The sweep variants are kept in `config/experiments/preference_variants.yaml`. Re-run a
 focused subset with `utils/preference_sweep.py` and the same flags, then
 re-analyze every selected layout with `config/config.yaml` before comparing
 scores. The fixed-layout SFS and tier-6 rows were produced by applying the

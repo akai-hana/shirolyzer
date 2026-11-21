@@ -286,7 +286,7 @@ Add or update:
   - `tests/baseline.rs` reference trigram scores;
   - `tests/commands.rs` analyze score, compare output, compute smoke
     expectation;
-  - `config/score_baseline.json` via `check-baseline --write` only
+  - `config/baselines/score_baseline.json` via `check-baseline --write` only
     after confirming every changed number is explained by the new redirect
     prices.
 

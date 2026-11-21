@@ -10,12 +10,16 @@ a config file are resolved from this directory.
   drift test keeps the two files in sync.
 - `geometry/` — physical keyboard geometry files. `geometry/ansi.yaml` is the
   shipped ANSI geometry.
-- `model/` — fitted model parameters. `model/calibrated.json` is the live model.
+- `model/` — runtime-only fitted model parameters: `calibrated.json` is the
+  live model and `anchors.json` holds the audit anchors. The fresh-fit starting
+  point lives in `fitting/seeds/seed.json`.
 - `references.toml` — named reference layouts and stored comparison scores.
-- `score_baseline.json`, `rulings.json` — regression baselines and audit rulings.
-- `experiments/` — alternate configs and seed lists for controlled experiments.
-- `preference_variants.yaml`, `redirect_variants.yaml` — sweep inputs.
+- `baselines/` — regression baselines and audit rulings
+  (`score_baseline.json`, `rulings.json`).
+- `experiments/` — alternate configs, sweep variants, and seed lists for
+  controlled experiments.
 
 `generate --layout <name>` copies the active config to
-`layouts/<name>/config.yaml.bak`. The backup keeps the same relative paths and
-is intended to be reusable with `--config`.
+`runs/<name>/config.yaml.bak`. The backup keeps the same relative paths and
+is intended to be reusable with `--config`. Curated layouts under `layouts/`
+keep their own tracked snapshots.

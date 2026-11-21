@@ -21,6 +21,13 @@ pub fn reference_config() -> PathBuf {
             std::fs::create_dir_all(&dir).unwrap();
             let path = dir.join("config.reference.yaml");
 
+            // Keep the frozen model under the runtime basename so
+            // `check-baseline` can compare it with the shipped baseline.
+            let frozen_model = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/calibrated.frozen.json");
+            let model_copy = dir.join("calibrated.json");
+            std::fs::copy(&frozen_model, &model_copy).unwrap();
+
             // The reference model is frozen in tests/fixtures/config.reference.yaml
             // so edits to the live config.yaml (priorities, fingermap, rules)
             // cannot silently change what the regression baselines measure.
@@ -80,7 +87,7 @@ pub fn reference_config() -> PathBuf {
                 if let Some(model) = model.as_mapping_mut() {
                     model.insert(
                         Value::String("parameters_file".into()),
-                        Value::String("../tests/fixtures/calibrated.json".into()),
+                        Value::String(model_copy.display().to_string()),
                     );
                 }
             }
@@ -93,7 +100,7 @@ pub fn reference_config() -> PathBuf {
 
 /// Frozen questionnaire rulings that match the reference config.
 ///
-/// Live `config/rulings.json` follows user preference corrections; the
+/// Live `config/baselines/rulings.json` follows user preference corrections; the
 /// reference audit keeps the original calibration so `just check` measures a
 /// stable baseline.
 pub fn reference_rulings() -> PathBuf {

@@ -1305,7 +1305,7 @@ fn fmt_thousands(n: u64) -> String {
 }
 
 fn anchor_loss(ctx: &Context) -> Result<Option<(usize, usize)>> {
-    let path = crate::paths::model_dir().join("anchor_pairs.json");
+    let path = crate::paths::anchors_file();
     if !path.is_file() {
         return Ok(None);
     }

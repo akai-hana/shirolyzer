@@ -63,7 +63,7 @@ if __name__ == "__main__":
     gate_name = sys.argv[2]            # all | no_WX | none
     tag = sys.argv[3]
     cfg = FL.Cfg(disallow=disallow, gates="all" if gate_name == "geo" else "no_WX")
-    th0 = load_parameters(input_parameters("fit_seed_A.json" if disallow else "fit_seed_B.json"))
+    th0 = load_parameters(input_parameters("seed.json"))
     gs0 = None
     resume = output_parameters(f"cutting_plane_{tag}.json")
     if resume.exists():

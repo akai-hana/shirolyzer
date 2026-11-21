@@ -668,7 +668,11 @@ fn build_layout_readme(
     }
     let _ = writeln!(out);
 
-    let dir = paths::layout_slug(name);
+    let layout_dir = paths::layout_dir(name);
+    let dir = layout_dir
+        .strip_prefix(paths::repo_root())
+        .unwrap_or(&layout_dir)
+        .display();
     let command_line = reproduction_command(args, seed, &paths::layout_config_backup(name));
     let _ = writeln!(out, "## Reproduce\n");
     let _ = writeln!(out, "```sh\n{command_line}\n```\n");
@@ -679,10 +683,10 @@ fn build_layout_readme(
     let _ = writeln!(out, "Analyze the saved layout with the saved config:\n");
     let _ = writeln!(
         out,
-        "```sh\ntarget/release/shirolyzer analyze \"$(cat layouts/{dir}/layout.txt)\" --config layouts/{dir}/config.yaml.bak\n```\n"
+        "```sh\ntarget/release/shirolyzer analyze \"$(cat {dir}/layout.txt)\" --config {dir}/config.yaml.bak\n```\n"
     );
     let _ = writeln!(out, "## Install\n");
-    let _ = writeln!(out, "```sh\nlayouts/{dir}/xkb/install.sh\n```\n");
+    let _ = writeln!(out, "```sh\n{dir}/xkb/install.sh\n```\n");
     out
 }
 
@@ -2139,10 +2143,10 @@ mod tests {
         let command = reproduction_command(
             &reproduction_args(),
             123,
-            Path::new("layouts/my name/config.yaml.bak"),
+            Path::new("runs/my name/config.yaml.bak"),
         );
         assert!(command.starts_with("target/release/shirolyzer generate "));
-        assert!(command.contains("--config 'layouts/my name/config.yaml.bak'"));
+        assert!(command.contains("--config 'runs/my name/config.yaml.bak'"));
         assert!(command.contains("--seed 123"));
         assert!(command.contains("--seed-layout 'ab cd'"));
         assert!(command.contains("--seed-reference shiro"));

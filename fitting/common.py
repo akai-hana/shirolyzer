@@ -5,7 +5,8 @@ from pathlib import Path
 from utils import paths
 
 MODEL_DIR = paths.MODEL_DIR
-WORK_DIR = Path(os.environ.get("SHIRO_FITTING_DIR", paths.RESULTS_DIR / "fitting"))
+SEEDS_DIR = Path(__file__).resolve().parent / "seeds"
+WORK_DIR = Path(os.environ.get("SHIRO_FITTING_DIR", paths.RUNS_DIR / "fitting"))
 
 
 def work_dir():
@@ -15,7 +16,12 @@ def work_dir():
 
 def input_parameters(name):
     work = WORK_DIR / name
-    return work if work.exists() else MODEL_DIR / name
+    if work.exists():
+        return work
+    seed = SEEDS_DIR / name
+    if seed.exists():
+        return seed
+    return MODEL_DIR / name
 
 
 def output_parameters(name):

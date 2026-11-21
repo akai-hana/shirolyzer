@@ -158,7 +158,7 @@ _AN = None
 def anchor_arrays():
     global _AN
     if _AN is None:
-        rows = _json.load(open(paths.MODEL_DIR / "anchor_pairs.json"))
+        rows = _json.load(open(paths.MODEL_DIR / "anchors.json"))
         # default fingers the shipped model itself does not follow (see rulings._NOT_HONOURED)
         rows = [r for r in rows if not ({r[0], r[2]} & set("RTYX."))]
         # ring on the bottom row + pinky on the home row: impossible by the user's 2026-10-27 ruling

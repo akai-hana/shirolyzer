@@ -45,6 +45,18 @@ pub fn model_dir() -> PathBuf {
     config_dir().join("model")
 }
 
+pub fn anchors_file() -> PathBuf {
+    model_dir().join("anchors.json")
+}
+
+pub fn baselines_dir() -> PathBuf {
+    config_dir().join("baselines")
+}
+
+pub fn score_baseline_file() -> PathBuf {
+    baselines_dir().join("score_baseline.json")
+}
+
 pub fn geometry_dir() -> PathBuf {
     config_dir().join("geometry")
 }
@@ -57,12 +69,18 @@ pub fn corpus_root() -> PathBuf {
     repo_root().join("corpora")
 }
 
+/// Curated, tracked layout artifacts.
 pub fn layouts_dir() -> PathBuf {
     repo_root().join("layouts")
 }
 
+/// Generated run artifacts. This directory is gitignored.
+pub fn runs_dir() -> PathBuf {
+    repo_root().join("runs")
+}
+
 pub fn results_dir() -> PathBuf {
-    layouts_dir()
+    runs_dir()
 }
 
 pub fn layout_slug(name: &str) -> String {
@@ -70,7 +88,7 @@ pub fn layout_slug(name: &str) -> String {
 }
 
 pub fn layout_dir(name: &str) -> PathBuf {
-    layouts_dir().join(slug(name))
+    runs_dir().join(slug(name))
 }
 
 pub fn layout_xkb_dir(name: &str) -> PathBuf {
@@ -165,7 +183,7 @@ pub fn references_file() -> PathBuf {
 }
 
 pub fn rulings_file() -> PathBuf {
-    config_dir().join("rulings.json")
+    baselines_dir().join("rulings.json")
 }
 
 fn slug(value: &str) -> String {

@@ -72,11 +72,11 @@ Mainly, it features user-defined condition/preference/restriction configuration 
 ## Repository layout
 
 - `src/` — Rust runtime: CLI, model, search, analysis, and output.
-- `config/` — active configuration, geometry, fitted model parameters,
-  reference layouts, baselines, and experiment variants.
+- `config/` — active configuration, geometry, runtime model parameters,
+  reference layouts, regression baselines, and experiment variants.
 - `corpora/` — parsed Shai and Douglas corpora with their parsers.
-- `layouts/` — generated layout artifacts; `layouts/shiro/` is the curated
-  shipped layout.
+- `runs/` — generated run artifacts, ignored by git.
+- `layouts/` — curated layout artifacts; `layouts/shiro/` is the shipped layout.
 - `research/` — findings, plans, and archived source material.
 - `tests/`, `benches/`, `examples/` — regression tests, the scoring benchmark,
   and the fingering verifier.
@@ -287,7 +287,7 @@ Useful flags:
 #### Per-layout artifact directories
 
 Pass `--layout <name>` to `generate` to create a self-contained artifact
-directory at `layouts/<name>/`. The generator writes:
+directory at `runs/<name>/`. The generator writes:
 
 - `layout.txt` — the selected 30-character layout.
 - `generate.txt` / `generate.json` — the full generation record.
@@ -298,9 +298,9 @@ directory at `layouts/<name>/`. The generator writes:
 - `xkb/<name>` / `xkb/install.sh` — XKB symbols and a per-layout installer.
 
 The directory name is slugged for the filesystem, so `--layout "my layout"`
-writes to `layouts/my_layout/`. `--name` is kept as an alias. Without
-`--layout`, output stays at the top level of `layouts/` as before. Generated
-layout directories are ignored by default; see `layouts/README.md`.
+writes to `runs/my_layout/`. `--name` is kept as an alias. Without
+`--layout`, output stays at the top level of `runs/`. Generated run
+directories are ignored by default; see `layouts/README.md`.
 
 Artifacts are written atomically (a temporary file in the destination
 directory, then a rename), so an interrupted run cannot leave a truncated text
@@ -365,8 +365,8 @@ instead of being fixed:
 - **Best layout** — the selected layout drawn with the same staggered geometry as
   `render`, plus any other valid layouts alongside it.
 
-The footer lists the result files (`layouts/generate_*.{txt,json}`, or
-`layouts/<name>/generate.*` with `--layout`), the `layouts/latest` layout
+The footer lists the result files (`runs/generate_*.{txt,json}`, or
+`runs/<name>/generate.*` with `--layout`), the `runs/latest` layout
 pointer, any layouts appended to a reference file when `--append-references`
 is used (named from `--layout`/`--name`, or `shiro-<seed>` without one), and
 the elapsed time. Generation does not modify any reference file by default.
@@ -376,7 +376,7 @@ search starts so malformed TOML is reported instead of overwritten.
 
 Progress bars are drawn on stderr, and only when it is a terminal. Color is used
 only when stdout is a terminal; set `NO_COLOR=1` to turn it off. Piped or
-redirected output is plain text, and the files written to `layouts/` are always
+redirected output is plain text, and the files written to `runs/` are always
 plain.
 
 ### Measuring variance
@@ -423,8 +423,8 @@ The scoring model's coefficients live in `config/model/`:
 - `calibrated.json` — the fitted and audited reference model. The score baseline,
   `check-baseline`, `audit` and the tests are tied to this file, so don't edit it
   by hand; refit it with the tools in `fitting/`.
-- `fit_seed_A.json` and `anchor_pairs.json` — starting point and anchors for
-  refitting.
+- `anchors.json` — runtime audit anchors. The fresh-fit starting point is
+  `fitting/seeds/seed.json`.
 
 Point `model.parameters_file` in the config at the file to use. To make your own
 variant, copy `calibrated.json` and change the numbers you care about. Roll
@@ -612,7 +612,7 @@ three seeds per variant:
 
 ```sh
 python3 utils/preference_sweep.py \
-  --variants config/preference_variants.yaml \
+  --variants config/experiments/preference_variants.yaml \
   --seeds 3 --runs 4 --iters 60000 --ils 2 --ils-candidates 2 \
   --secondary-rounds 1 --polish-rounds 1
 ```
@@ -798,9 +798,9 @@ Use the calibration sweep to compare config variants across seeds and both
 corpora:
 
 ```sh
-just sweep --seeds 5 --out-json layouts/preference_sweep.json
+just sweep --seeds 5 --out-json runs/preference_sweep.json
 just sweep --variants sweep_variants.yaml --seeds 10
-just sweep --variants config/redirect_variants.yaml --seeds 1 --iters 10000
+just sweep --variants config/experiments/redirect_variants.yaml --seeds 1 --iters 10000
 ```
 
 `utils/preference_sweep.py` accepts a JSON or YAML list (or an object
@@ -830,7 +830,7 @@ to one JSON file. Search budget flags mirror `generate` (`--runs`, `--iters`,
 ## Known limitations
 
 - **Repository-relative paths.** The default config, model, corpora, and
-  `layouts/` output root are resolved by `paths::repo_root()`. It searches the
+  `runs/` output root are resolved by `paths::repo_root()`. It searches the
   current directory's ancestors for a directory containing both
   `config/config.yaml` and `Cargo.toml`, then falls back to the build-time
   repository path (`CARGO_MANIFEST_DIR`). Invoked outside a checkout, a binary
@@ -877,7 +877,7 @@ CARGO_TARGET_DIR=/tmp/shirolyzer-target cargo test --release
 
 `just check` runs the tests, the Python development-tool import check,
 `cargo fmt --check`, and `clippy`. The regression
-baselines (`config/score_baseline.json`, the expected scores in `tests/`) measure
+baselines (`config/baselines/score_baseline.json`, the expected scores in `tests/`) measure
 a fixed reference model, not your live `config.yaml`. The tests build their
 config from `tests/fixtures/config.reference.yaml`, a frozen copy that uses
 `config/model/calibrated.json`, with cross-hand rules and hand restrictions

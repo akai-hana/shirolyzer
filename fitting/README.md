@@ -13,13 +13,14 @@ python3 -m compileall -q fitting utils corpora
 python3 -c "import fitting, utils.fitlib, utils.gateset"
 ```
 
-Inputs are read from `config/model/`. The shipped coefficients are
-in `calibrated.json`; `fit_seed_A.json` is the starting point for
-a fresh fit. Outputs are written to `layouts/fitting/`; set
+Inputs are read from `config/model/` and `fitting/seeds/`. The shipped
+coefficients are in `calibrated.json`; `seeds/seed.json` is the starting point
+for a fresh fit. Outputs are written to `runs/fitting/`; set
 `SHIRO_FITTING_DIR` to use another directory. Intermediate files in that
-directory take precedence over the shipped model files, so interrupted runs can
-resume. `fit3.py`/`de_polish2.py` produce `pattern_parameters_<TAG>.json`;
-`fit2.py` produces `cutting_plane_<TAG>.json`.
+directory take precedence over the shipped seed and model files, so interrupted
+runs can resume. `fit3.py`/`de_polish2.py` produce
+`pattern_parameters_<TAG>.json`; `fit2.py` produces
+`cutting_plane_<TAG>.json`.
 
 Run from the repository root:
 
