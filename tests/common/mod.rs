@@ -36,7 +36,7 @@ pub fn reference_config() -> PathBuf {
             let source = if fixture.is_file() {
                 fixture
             } else {
-                shirolyzer::paths::config_dir().join("config.yaml")
+                shirolyzer::util::paths::config_dir().join("config.yaml")
             };
             let text = std::fs::read_to_string(&source).unwrap();
             let mut value: Value = serde_yaml::from_str(&text).unwrap();
@@ -60,12 +60,12 @@ pub fn reference_config() -> PathBuf {
                             };
                             let Some(finger) = finger
                                 .as_str()
-                                .and_then(shirolyzer::geometry::parse_finger8)
+                                .and_then(shirolyzer::model::geometry::parse_finger8)
                             else {
                                 return true;
                             };
-                            shirolyzer::geometry::finger_hand(finger)
-                                == shirolyzer::geometry::hand_of(&key.to_string())
+                            shirolyzer::model::geometry::finger_hand(finger)
+                                == shirolyzer::model::geometry::hand_of(&key.to_string())
                         })
                     });
                 }

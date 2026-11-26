@@ -1,7 +1,9 @@
 use std::path::PathBuf;
 
 use serde::Deserialize;
-use shirolyzer::{conditions, config, corpus, evaluate, gates, geometry, scorer};
+use shirolyzer::model::{conditions, gates, geometry};
+use shirolyzer::scoring::{evaluate, scorer};
+use shirolyzer::{config, corpus};
 
 mod common;
 
@@ -53,7 +55,7 @@ fn reference_trigram_scores() {
         ("shiro", 3.960_357_335_158_009),
         ("t5-diversity-2", 3.664580151719405),
     ];
-    let refs_text = std::fs::read_to_string(shirolyzer::paths::references_file()).unwrap();
+    let refs_text = std::fs::read_to_string(shirolyzer::util::paths::references_file()).unwrap();
     let refs: References = toml::from_str(&refs_text).unwrap();
     let primary = evaluate::score_layout(SHIRO, &corpus, &tables);
     assert!(

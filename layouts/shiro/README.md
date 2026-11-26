@@ -112,5 +112,5 @@ layouts/shiro/xkb/install.sh
 - `generate.txt`, `generate.json` — generation record when created with
   `generate --layout shiro`.
 
-For the full investigation behind these decisions, see
-[`research/findings/common_words_best_layout.md`](../../research/findings/common_words_best_layout.md).
+For the full metric breakdown behind these decisions, see `analysis.txt` and
+`analysis.json` in this directory.

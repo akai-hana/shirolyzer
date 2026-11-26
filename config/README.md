@@ -12,7 +12,7 @@ a config file are resolved from this directory.
   shipped ANSI geometry.
 - `model/` — runtime-only fitted model parameters: `calibrated.json` is the
   live model and `anchors.json` holds the audit anchors. The fresh-fit starting
-  point lives in `fitting/seeds/seed.json`.
+  point lives in `fitting/seed.json`.
 - `references.toml` — named reference layouts and stored comparison scores.
 - `baselines/` — regression baselines and audit rulings
   (`score_baseline.json`, `rulings.json`).

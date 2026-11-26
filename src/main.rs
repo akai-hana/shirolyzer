@@ -4,7 +4,11 @@ use anyhow::Result;
 use clap::{Args, Parser, Subcommand};
 
 use shirolyzer::{
-    analyze, apostrophe, audit, check, compare, context, generate, render, words, worst, xkb,
+    analysis::{analyze, apostrophe, words, worst},
+    commands::{audit, check, compare},
+    config::context,
+    output::{render, xkb},
+    search::generate,
 };
 
 #[derive(Parser)]
@@ -411,7 +415,7 @@ fn main() -> Result<()> {
         }
         Command::Xkb(args) => {
             let name = args.name.clone().unwrap_or(xkb::safe_name(&args.layout)?);
-            let dir = shirolyzer::paths::layout_xkb_dir(&name);
+            let dir = shirolyzer::util::paths::layout_xkb_dir(&name);
             let path = args.out.clone().unwrap_or_else(|| dir.join(&name));
             xkb::write(&path, &args.layout, &name)?;
             println!("wrote {}", path.display());

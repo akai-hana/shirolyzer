@@ -3,9 +3,11 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use rand::SeedableRng;
-use shirolyzer::evaluate::{flat_share_from_config, perm_of, Evaluator};
+use shirolyzer::model::{conditions, gates, geometry};
+use shirolyzer::scoring::evaluate::{flat_share_from_config, perm_of, Evaluator};
+use shirolyzer::scoring::scorer;
 use shirolyzer::search::{anneal, delta_swap_cost, quench, quench_generic, DeltaTables};
-use shirolyzer::{conditions, config, corpus, gates, geometry, scorer};
+use shirolyzer::{config, corpus};
 
 const SHIRO: &str = "cntgf;oehkrplsmuazdixjqvw,.b/y";
 

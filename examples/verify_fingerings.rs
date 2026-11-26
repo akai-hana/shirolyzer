@@ -1,9 +1,11 @@
 use anyhow::Result;
 
-use shirolyzer::context;
-use shirolyzer::geometry::{finger_index8, finger_token, key_index, parse_finger8, KEYS, NF};
+use shirolyzer::config::context;
+use shirolyzer::model::geometry::{
+    finger_index8, finger_token, key_index, parse_finger8, KEYS, NF,
+};
 use shirolyzer::model::pt_idx;
-use shirolyzer::scorer::{big_idx, tri_idx, FINGER_SLOTS, PRESS};
+use shirolyzer::scoring::scorer::{big_idx, tri_idx, FINGER_SLOTS, PRESS};
 
 fn letter_id(ch: char) -> Option<usize> {
     match ch {
@@ -34,7 +36,7 @@ fn hand_finger(_hand: usize, f: usize) -> String {
 fn parse_desired(
     tokens: &[&str],
     keys: &[usize],
-    geom: &shirolyzer::geometry::Geometry,
+    geom: &shirolyzer::model::geometry::Geometry,
 ) -> Result<Vec<usize>, String> {
     let mut out = Vec::new();
     for (pos, token) in tokens.iter().enumerate() {

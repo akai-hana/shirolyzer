@@ -1,8 +1,10 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use shirolyzer::diversity::{self, Row};
-use shirolyzer::{conditions, config, corpus, evaluate, gates, geometry, scorer};
+use shirolyzer::model::{conditions, gates, geometry};
+use shirolyzer::scoring::{evaluate, scorer};
+use shirolyzer::search::diversity::{self, Row};
+use shirolyzer::{config, corpus};
 
 mod common;
 
@@ -100,7 +102,7 @@ fn space_trigrams_are_scored_consistently() {
         "generator trigram score disagrees with score_layout"
     );
 
-    let breakdown = shirolyzer::analyze::score_breakdown(
+    let breakdown = shirolyzer::analysis::analyze::score_breakdown(
         SHIRO, &corpus, &tables, &model, &geom, &gates, &conds,
     );
     assert!(
@@ -144,7 +146,7 @@ fn balance_guard_is_off_without_a_configured_balance_weight() {
 #[test]
 fn trigram_categories_are_exclusive_and_repeats_overlap() {
     let (_cfg, geom, tables, corpus) = setup();
-    let pats = shirolyzer::analyze::trigram_patterns(
+    let pats = shirolyzer::analysis::analyze::trigram_patterns(
         SHIRO,
         &corpus,
         &tables,
@@ -186,7 +188,7 @@ fn trigram_categories_are_exclusive_and_repeats_overlap() {
         let patterns: f64 = tier
             .iter()
             .map(|pattern| {
-                pats.get(&shirolyzer::redirect::pattern_key(*pattern))
+                pats.get(&shirolyzer::model::redirect::pattern_key(*pattern))
                     .copied()
                     .unwrap_or(0.0)
             })
@@ -329,7 +331,7 @@ fn explicit_alt_rules_override_geometry_reachability() {
 
 #[test]
 fn fixed_config_forces_fingermap_fingers() {
-    let path = shirolyzer::paths::repo_root().join("config/config.fixed.yaml");
+    let path = shirolyzer::util::paths::repo_root().join("config/config.fixed.yaml");
     let cfg = config::load(Some(&path)).expect("fixed config");
     assert_eq!(cfg.fingering, config::FingeringMode::Fixed);
 

@@ -71,13 +71,13 @@ Mainly, it features user-defined condition/preference/restriction configuration 
 
 ## Repository layout
 
-- `src/` — Rust runtime: CLI, model, search, analysis, and output.
+- `src/` — Rust runtime, grouped into `analysis/`, `commands/`, `config/`,
+  `corpus/`, `model/`, `output/`, `scoring/`, `search/`, and `util/`.
 - `config/` — active configuration, geometry, runtime model parameters,
   reference layouts, regression baselines, and experiment variants.
 - `corpora/` — parsed Shai and Douglas corpora with their parsers.
 - `runs/` — generated run artifacts, ignored by git.
 - `layouts/` — curated layout artifacts; `layouts/shiro/` is the shipped layout.
-- `research/` — findings, plans, and archived source material.
 - `tests/`, `benches/`, `examples/` — regression tests, the scoring benchmark,
   and the fingering verifier.
 - `fitting/`, `utils/` — retained Python development tooling. The shipped
@@ -331,7 +331,7 @@ affect the primary score.
 
 `config/experiments/repeat_aware.yaml` splits the sacrifice budget into repeat-free SFB/SFT, adjacent repeats, and repeat-free SFS, and sets `general.sfs_scale: 2.0` to make SFS a first-class search term. The shipped config leaves these unset, so it keeps the legacy combined budget and `sfs_scale: 1.0`. The experiment seed list is `config/experiments/repeat_aware.seeds` (seeds `0 1 2`).
 
-The SFS-weighted run moved only the `x`/comma placement and regressed the shipped-config primary score by `0.000006`; it was rejected, so the shipped layout and scoring path are unchanged. See `research/findings/repeat_aware_experiment.md` for the metrics and decision.
+The SFS-weighted run moved only the `x`/comma placement and regressed the shipped-config primary score by `0.000006`; it was rejected, so the shipped layout and scoring path are unchanged.
 
 ### Polishing
 
@@ -424,7 +424,7 @@ The scoring model's coefficients live in `config/model/`:
   `check-baseline`, `audit` and the tests are tied to this file, so don't edit it
   by hand; refit it with the tools in `fitting/`.
 - `anchors.json` — runtime audit anchors. The fresh-fit starting point is
-  `fitting/seeds/seed.json`.
+  `fitting/seed.json`.
 
 Point `model.parameters_file` in the config at the file to use. To make your own
 variant, copy `calibrated.json` and change the numbers you care about. Roll
@@ -511,7 +511,7 @@ roll_tiers:
 - The unlisted direction bias scales with the weaker finger: index<->middle is a tie, ring->middle is slightly preferred over middle->ring, and pinky->ring is strongly preferred over ring->pinky.
 - This is a per-pair preference, not a redirect penalty: a redirect such as `1-2-1` still collects the credit of each pair it contains. To avoid redirects, use `redirect_tiers` and `redirect_tier_weights`.
 - `analyze` reports the share of letter bigrams in each tier and each pair (`roll_tier_N` and `roll_A_B` in the JSON).
-- `roll_scale` (top-level, default `1.0`) multiplies roll credits without scaling the separate leap penalty. Use it for controlled roll-priority sweeps; lowering `rolls` in `priority_list` still scales both rolls and leaps. See [`research/findings/roll_scale_experiment.md`](research/findings/roll_scale_experiment.md) for the roll-scale sweep and the residual redirect/SFS audit.
+- `roll_scale` (top-level, default `1.0`) multiplies roll credits without scaling the separate leap penalty. Use it for controlled roll-priority sweeps; lowering `rolls` in `priority_list` still scales both rolls and leaps. Use a config-variant sweep (`just sweep`) to measure the effect on rolls, redirects, and SFS together.
 
 ### Scissor tiers
 
@@ -575,7 +575,7 @@ With `chosen`, the DP follows the allowed rule and those same `H` presses
 contribute to `LI`. If the rule is removed, blocked, or the alternative is
 unreachable, `chosen` falls back to the permitted fingering (the physical
 fingermap when no alternative is available); `default` is unchanged either
-way. The regression tests in `src/search.rs` pin this difference and verify
+way. The regression tests in `src/search/mod.rs` pin this difference and verify
 that both modes respect the same allow/block and reachability rules.
 
 `finger_strength` adds a frequency-weighted cost to each corpus trigram for the
@@ -667,7 +667,7 @@ Condition rules are evaluated from top to bottom; the first matching rule wins. 
 
 All condition rules apply to same-hand key pairs. Cross-hand pairs are always allowed by this engine, so `pairs` must name two fingers on the same hand; cross-hand pairs are rejected at config load. A `fingers` set may list tokens from both hands because it matches either endpoint of a same-hand pair. Unsupported fields for a condition type are rejected instead of being silently ignored.
 
-The shipped condition list is a built-in default and stays disabled because the fitted model already implements those native rules. Editing the list enables the conditions engine for the edited list; the built-in defaults are kept in `src/config.rs` (and `utils/config.py`) so a config that still matches them stays disabled.
+The shipped condition list is a built-in default and stays disabled because the fitted model already implements those native rules. Editing the list enables the conditions engine for the edited list; the built-in defaults are kept in `src/config/mod.rs` (and `utils/config.py`) so a config that still matches them stays disabled.
 
 ## Analysis
 > Details about shirolyzer's layout analysis
@@ -764,8 +764,7 @@ into the primary objective requires a weighted merge; passing it directly as an
 extra `--primary-corpus` treats it as an additional corpus at full weight. In
 the common-word review a weighted blend reduced the named same-hand stretches
 but shifted cost onto other frequent bigrams and raised the primary score, so
-the shipped layout was retained. See
-`research/findings/common_words_best_layout.md` for the measurements.
+the shipped layout was retained.
 
 ### Preference metrics
 

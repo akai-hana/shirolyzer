@@ -6,7 +6,7 @@ use serde_json::Value;
 mod common;
 
 fn root() -> PathBuf {
-    shirolyzer::paths::repo_root()
+    shirolyzer::util::paths::repo_root()
 }
 
 fn tmp(name: &str) -> PathBuf {
@@ -493,7 +493,7 @@ fn compare_reports_baseline_scores() {
 
 #[test]
 fn compare_warns_about_hard_sfb_config() {
-    let config = shirolyzer::paths::config_dir().join("config.yaml");
+    let config = shirolyzer::util::paths::config_dir().join("config.yaml");
     let out = run(&["compare", "--config", config.to_str().unwrap()]);
     assert!(
         out.status.success(),
@@ -947,8 +947,8 @@ fn outside_repo_invocation_uses_build_root_for_config_and_outputs() {
     );
 
     let name = format!("outside-repo-{}", std::process::id());
-    let default_txt = shirolyzer::paths::result_path("analysis", Some(&name), ".txt");
-    let default_json = shirolyzer::paths::result_path("analysis", Some(&name), ".json");
+    let default_txt = shirolyzer::util::paths::result_path("analysis", Some(&name), ".txt");
+    let default_json = shirolyzer::util::paths::result_path("analysis", Some(&name), ".json");
     let out = run_in(&outside, &["analyze", SHIRO, "--name", &name]);
     assert!(
         out.status.success(),
