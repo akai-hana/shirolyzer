@@ -14,7 +14,6 @@
 
 - [Introduction](#introduction)
     - [About 白ライザー](#about-白ライザー)
-    - [Repository layout](#repository-layout)
 - [Generation](#generation)
     - [Corpora](#corpora)
     - [Primary sacrifice](#primary-sacrifice)
@@ -68,20 +67,6 @@ Mainly, it features user-defined condition/preference/restriction configuration 
 - Primary sacrifice limits, expressed as score and/or per-metric percentages.
 - Optional per-hand character restrictions (`hand_restrictions`), so selected characters are only placed on one hand during generation.
 - Priority tiers for selected objective terms and ranked redirect preference tiers.
-
-## Repository layout
-
-- `src/` — Rust runtime, grouped into `analysis/`, `commands/`, `config/`,
-  `corpus/`, `model/`, `output/`, `scoring/`, `search/`, and `util/`.
-- `config/` — active configuration, geometry, runtime model parameters,
-  reference layouts, regression baselines, and experiment variants.
-- `corpora/` — parsed Shai and Douglas corpora with their parsers.
-- `runs/` — generated run artifacts, ignored by git.
-- `layouts/` — curated layout artifacts; `layouts/shiro/` is the shipped layout.
-- `tests/`, `benches/`, `examples/` — regression tests, the scoring benchmark,
-  and the fingering verifier.
-- `fitting/`, `utils/` — retained Python development tooling. The shipped
-  runtime is the Rust binary.
 
 ## Generation
 > shirolyzer's layout generation capabilities and specifications
@@ -200,37 +185,29 @@ Internally the tokens map to eight finger states ordered by `hand * 4 + finger`:
 
 #### Fingering modes
 
-Finger selection is user-defined through `general.fingering`:
+Set finger selection in `general.fingering`:
 
 ```yaml
 general:
-  fingering: flexible   # default: any reachable finger, subject to alt_fingers
-  # fingering: fixed    # always use the fingermap; ignore alt_fingers
-  alt_finger_penalty: 0.0  # extra cost per non-default finger (flexible only)
-  rest_penalty: 0.2        # extra key effort on every non-rest key
+  fingering: flexible  # Default: any reachable finger, subject to alt_fingers
+  # fingering: fixed    # Always use the fingermap and ignore alt_fingers
+  alt_finger_penalty: 0.0  # Extra cost for each non-default finger (flexible only)
+  rest_penalty: 0.2        # Extra effort for each non-rest key
 ```
 
-- `flexible` lets the scorer choose a finger per bigram/trigram, using `alt_fingers` as constraints. This is shirolyzer's context-dependent analysis. `alt_finger_penalty` adds a configurable cost for every non-default finger, so a positive value prefers layouts that remain strong when typed with the fixed fingermap.
-- `fixed` forces every key to its `fingermap` finger. Alt rules are ignored, so the resulting metrics are directly comparable to fixed-fingering analyzers such as oxeylyzer. Conditions and the fitted model still apply.
+- **`flexible`** lets the scorer choose a finger for each bigram or trigram, subject to `alt_fingers`. This supports context-dependent analysis. `alt_finger_penalty` adds a cost for each non-default finger. A positive value favors layouts that also perform well with the fixed fingermap.
+- **`fixed`** assigns every key to its `fingermap` finger and ignores alternate-finger rules. This makes the metrics easier to compare with fixed-fingering analyzers such as oxeylyzer. Conditions and the fitted model still apply.
 
-`general.rest_penalty` (default `0.0`) adds a fixed key-effort cost to every
-key that is not one of the geometry's rest keys. The shipped value `0.2` was
-calibrated by sweeping the primary score until the most frequent letter prefers
-a rest position. It is folded into key effort; scissor severity bands still use
-the geometry-only key cost. `config.fixed.yaml` leaves it at `0.0` so
-comparisons with external fixed-fingering analyzers remain apples-to-apples.
+`general.rest_penalty` adds a fixed effort cost to every key outside the geometry's rest keys. Its default is `0.0`. The shipped configuration uses `0.2`, calibrated so the most frequent letter prefers a rest position. This cost affects key effort, but scissor severity bands still use geometry-only key cost. `config.fixed.yaml` sets the penalty to `0.0` for fair comparisons with external fixed-fingering analyzers.
 
-`general.sfs_scale` (default `1.0`) multiplies the fitted repeat-free SFS trigram term. Leave it at `1.0` for the shipped model; experiment configs may raise it to test whether SFS becomes a stronger search term.
+`general.sfs_scale` multiplies the fitted repeat-free SFS trigram term. The default is `1.0`, which is the recommended value for the shipped model. Experiment configurations can raise it to test SFS as a stronger search term.
 
-Two configs are shipped:
+Two configurations are included:
 
-- `config/config.yaml` — flexible (the default).
-- `config/config.fixed.yaml` — fixed physical/default fingering with no alt rules
-  and no hard-SFB constraint. It mirrors `config.yaml` except for those
-  intentional differences (plus `rest_penalty: 0.0`), and a drift test enforces
-  that.
+- `config/config.yaml` uses flexible fingering by default.
+- `config/config.fixed.yaml` uses fixed physical fingering, with no alternate-finger rules or hard-SFB constraint. It matches `config.yaml` except for these differences and `rest_penalty: 0.0`. A drift test checks that they stay in sync.
 
-Switch between them with `--config`:
+Select a configuration with `--config`:
 
 ```sh
 shirolyzer analyze "layout" --config config/config.fixed.yaml
@@ -249,135 +226,78 @@ A stored score without `score_config` is rejected, and the `shiro` entry is pinn
 
 ### Generate scheduling
 
-`generate` runs random anneals, keeps the best distinct layouts, refines them
-with iterated local search (ILS), and then polishes the near-equal winners.
+`generate` runs random annealing, keeps the best distinct layouts, improves them with iterated local search (ILS), then fine-tunes the top results.
+
 Useful flags:
 
-- `--runs` (default `28`), `--iters` (default `200000`), `--ils` (default `8`)
-  — restart count, anneal length, and ILS rounds. `--ils` must be at least 1.
-  `--runs 0` is valid when at least one seed layout or reference is supplied.
-- `--ils-candidates` (default `4`) — how many top layouts advance to ILS.
-  Must be at least 1. Candidates are chosen by letter placement diversity (at
-  least four displaced letter keys), so layouts that differ only in punctuation
-  are not treated as independent candidates.
-- `--batch-size` (default `8`) — random starts per batch; must be at least 1.
-  Batches run in parallel internally and sequentially with each other, which
-  lets the stopping rules below run between batches.
-- `--stop-hits` (default `0`, disabled) — stop once the best letter placement
-  has been independently reached by this many random starts.
-- `--stop-stale-batches` (default `0`, disabled) — stop once the best primary
-  score has not strictly improved for this many consecutive batches.
-- `--time-budget` (for example `90s`, `5m`, `1h`) — stop starting new work after
-  this long and report the best result so far. Runs under a time budget execute
-  sequentially instead of in parallel. The value must be finite, greater than
-  zero, and no more than seven days; invalid values are rejected before work
-  starts.
-- `--valid-tolerance` (default `0.002`), `--secondary-tolerance` (default
-  `0.005`), `--min-layout-distance` (default `4`), `--max-valid` (default `8`)
-  — how near-equal, diverse layouts are collected into the valid-layout report.
-  `--max-valid` must be at least 1.
-- `--secondary-rounds` (default: same as `--ils`) — perturbation rounds per
-  candidate in the secondary phase. `0` only scores the candidates.
-- `--seed` — reproduce a run. Without it a seed is generated and printed in the
-  header. Per-layout `README.md` reproduction commands include the effective
-  seed, the saved config snapshot, and shell-safe quoting.
-- `--verbose` / `-v` — list every distinct layout from the anneal stage with its
-  layout string instead of only the top eight.
+- `--runs` (default `28`), `--iters` (default `200000`), `--ils` (default `8`): Set the number of restarts, annealing steps, and ILS rounds. `--ils` must be at least `1`. You can set `--runs 0` if you provide a seed layout or reference.
+- `--ils-candidates` (default `4`): Choose how many top layouts to refine with ILS. Must be at least `1`. Candidates must differ in the placement of at least four letter keys. Differences in punctuation alone do not count.
+- `--batch-size` (default `8`): Set the number of random starts per batch. Must be at least `1`. Starts run in parallel within each batch, while batches run one at a time so stopping rules can be checked between them.
+- `--stop-hits` (default `0`, disabled): Stop when this many random starts independently reach the best letter placement.
+- `--stop-stale-batches` (default `0`, disabled): Stop when the best primary score has not improved for this many batches in a row.
+- `--time-budget` (for example, `90s`, `5m`, `1h`): Stop starting new work after the time limit and report the best result so far. Runs are sequential when this option is set. The limit must be greater than zero, finite, and no more than seven days. Invalid values are rejected before work starts.
+- `--valid-tolerance` (default `0.002`), `--secondary-tolerance` (default `0.005`), `--min-layout-distance` (default `4`), `--max-valid` (default `8`): Control which near-equal, sufficiently different layouts appear in the valid-layout report. `--max-valid` must be at least `1`.
+- `--secondary-rounds` (default: same as `--ils`): Set the number of perturbation rounds per candidate in the secondary phase. Set to `0` to score candidates without perturbing them.
+- `--seed`: Reproduce a run. If omitted, a seed is generated and printed in the header. Reproduction commands in each layout’s `README.md` include the effective seed, saved config, and shell-safe quoting.
+- `--verbose` / `-v`: List every distinct layout from the annealing stage, including its layout string, instead of only the top eight.
 
 #### Per-layout artifact directories
 
-Pass `--layout <name>` to `generate` to create a self-contained artifact
-directory at `runs/<name>/`. The generator writes:
+Pass `--layout <name>` to `generate` to create a self-contained directory at `runs/<name>/`. The generator writes:
 
-- `layout.txt` — the selected 30-character layout.
-- `generate.txt` / `generate.json` — the full generation record.
-- `analysis.txt` / `analysis.json` — the selected layout's analysis.
-- `config.yaml.bak` — the exact config snapshot used for the run.
-- `README.md` — a generated summary of the layout, scores, settings, and
-  reproduction command.
-- `xkb/<name>` / `xkb/install.sh` — XKB symbols and a per-layout installer.
+- `layout.txt`: The selected 30-character layout.
+- `generate.txt` and `generate.json`: The full generation record.
+- `analysis.txt` and `analysis.json`: Analysis of the selected layout.
+- `config.yaml.bak`: The exact config snapshot used for the run.
+- `README.md`: A summary of the layout, scores, settings, and reproduction command.
+- `xkb/<name>` and `xkb/install.sh`: XKB symbols and an installer for the layout.
 
-The directory name is slugged for the filesystem, so `--layout "my layout"`
-writes to `runs/my_layout/`. `--name` is kept as an alias. Without
-`--layout`, output stays at the top level of `runs/`. Generated run
-directories are ignored by default; see `layouts/README.md`.
+Directory names are converted to filesystem-friendly slugs. For example, `--layout "my layout"` writes to `runs/my_layout/`. `--name` remains an alias. Without `--layout`, output goes directly in `runs/`. Generated run directories are ignored by default. See `layouts/README.md`.
 
-Artifacts are written atomically (a temporary file in the destination
-directory, then a rename), so an interrupted run cannot leave a truncated text
-or JSON file behind. `generate.json` and `analysis.json` include
-`schema_version: 1`; the JSON reports from `analyze`, `audit`, `apostrophe`,
-and `words --out-json` use the same schema version.
+Artifacts are written atomically: each is first written to a temporary file in the destination directory, then renamed. This prevents an interrupted run from leaving a truncated text or JSON file. `generate.json` and `analysis.json` include `schema_version: 1`. JSON reports from `analyze`, `audit`, `apostrophe`, and `words --out-json` use the same schema version.
 
 #### Starting layouts
 
-Searches start from random layouts only. Known layouts are never used as warm
-starts unless you ask for them:
+Searches use random starting layouts by default. They use known layouts only when you ask:
 
-- `--seed-layout "<30 characters>"` — start from a layout you provide (repeatable).
-- `--seed-reference NAME` — start from a named entry in the references file
-  (repeatable; an unknown name is an error).
-- `--seed-all-references` — start from every reference that satisfies the
-  configured hand restrictions.
+- `--seed-layout "<30 characters>"`: Start from a layout you provide. Repeatable.
+- `--seed-reference NAME`: Start from a named entry in the references file. Repeatable. An unknown name causes an error.
+- `--seed-all-references`: Start from every reference that meets the configured hand restrictions.
 
-Seed layouts that violate `hand_restrictions` are skipped with a warning. The
-references file is still used to name and de-duplicate results.
+Seed layouts that violate `hand_restrictions` are skipped with a warning. The references file is still used to name and de-duplicate results.
 
-The `hits` column counts independent starts that reached the same letter
-placement, ignoring punctuation. Punctuation is placed canonically in the
-final layout after the letter search, because punctuation positions do not
-affect the primary score.
+The `hits` column counts independent starts that reached the same letter placement, ignoring punctuation. Punctuation is placed in a standard arrangement after the letter search because punctuation does not affect the primary score.
 
 #### Repeat-aware budget experiment
 
-`config/experiments/repeat_aware.yaml` splits the sacrifice budget into repeat-free SFB/SFT, adjacent repeats, and repeat-free SFS, and sets `general.sfs_scale: 2.0` to make SFS a first-class search term. The shipped config leaves these unset, so it keeps the legacy combined budget and `sfs_scale: 1.0`. The experiment seed list is `config/experiments/repeat_aware.seeds` (seeds `0 1 2`).
+`config/experiments/repeat_aware.yaml` splits the sacrifice budget into repeat-free SFB/SFT, adjacent repeats, and repeat-free SFS. It sets `general.sfs_scale: 2.0`, making SFS a first-class search term.
 
-The SFS-weighted run moved only the `x`/comma placement and regressed the shipped-config primary score by `0.000006`; it was rejected, so the shipped layout and scoring path are unchanged.
+The shipped config leaves these settings unset. It therefore keeps the legacy combined budget and `sfs_scale: 1.0`. The experiment seed list is `config/experiments/repeat_aware.seeds`, containing seeds `0 1 2`.
+
+The SFS-weighted run changed only the `x` and comma placements. Its shipped-config primary score regressed by `0.000006`, so the change was rejected. The shipped layout and scoring path remain unchanged.
 
 ### Polishing
 
-Polishing is on by default. Each round perturbs the best layout found so far,
-then quenches, anneals, and quenches again. It repeats until a round fails to
-strictly improve the layout, so the number of rounds adapts to the layout
-instead of being fixed:
+Polishing is enabled by default. Each round perturbs the best layout found so far, then quenches, anneals, and quenches again. Polishing stops when a round fails to improve the layout, so the number of rounds depends on the layout:
 
-- `--polish-rounds` (default `unlimited`) — maximum rounds per candidate. Pass a
-  number to cap it, or `0` to disable polishing. Polishing always stops early
-  once a round finds nothing better, so `rounds=1` in the output means the first
-  round found no improvement.
-- `--polish-candidates` (default `4`) — how many layouts are polished. They are
-  selected with the same tolerance and diversity rules as the valid-layout
-  report.
+- `--polish-rounds` (default `unlimited`): Set the maximum rounds per candidate. Pass a number to set a limit, or `0` to disable polishing. Polishing stops early if a round finds no improvement. In the output, `rounds=1` means the first round found no improvement.
+- `--polish-candidates` (default `4`): Set how many layouts to polish. Candidates use the same tolerance and diversity rules as the valid-layout report.
 
 ### Terminal output
 
-`generate` prints one section per stage:
+`generate` prints a section for each stage:
 
-- **Anneal** — the best distinct layouts sorted by primary score, with the number
-  of starts that reached each (`hits`). `final` is the score the search tracked
-  while annealing and `primary` is the score recomputed from scratch for the
-  same layout; the two are expected to match.
-- **ILS** — each candidate's score before and after, and the gain.
-- **Polish** — before/after scores and the rounds used per candidate.
-- **Secondary** — candidates scored against the secondary corpora within the
-  primary sacrifice budget (only when secondary corpora are configured). Each
-  distinct letter placement is optimized once: an ILS result and its unchanged
-  polished copy, or layouts that differ only in punctuation, are not repeated.
-- **Best layout** — the selected layout drawn with the same staggered geometry as
-  `render`, plus any other valid layouts alongside it.
+- **Anneal**: Shows the best distinct layouts, sorted by primary score, and the number of starts that reached each layout (`hits`). `final` is the score tracked during annealing. `primary` is the score recalculated from scratch for the same layout. These scores are expected to match.
+- **ILS**: Shows each candidate's score before and after refinement, plus the gain.
+- **Polish**: Shows before-and-after scores and the number of rounds used for each candidate.
+- **Secondary**: Shows candidates scored against the secondary corpora within the primary sacrifice budget. This section appears only when secondary corpora are configured. Each distinct letter placement is optimized once. The output does not repeat an ILS result and its unchanged polished copy, or layouts that differ only in punctuation.
+- **Best layout**: Shows the selected layout using the same staggered geometry as `render`, along with any other valid layouts.
 
-The footer lists the result files (`runs/generate_*.{txt,json}`, or
-`runs/<name>/generate.*` with `--layout`), the `runs/latest` layout
-pointer, any layouts appended to a reference file when `--append-references`
-is used (named from `--layout`/`--name`, or `shiro-<seed>` without one), and
-the elapsed time. Generation does not modify any reference file by default.
-Pass `--append-references PATH` to append new references to `PATH`; a missing
-file is created atomically, and an existing file is validated before the
-search starts so malformed TOML is reported instead of overwritten.
+The footer lists the result files (`runs/generate_*.{txt,json}`, or `runs/<name>/generate.*` when using `--layout`), the `runs/latest` layout pointer, any layouts added to a reference file with `--append-references`, and the elapsed time. Appended layouts are named from `--layout` or `--name`, or as `shiro-<seed>` if neither is set.
 
-Progress bars are drawn on stderr, and only when it is a terminal. Color is used
-only when stdout is a terminal; set `NO_COLOR=1` to turn it off. Piped or
-redirected output is plain text, and the files written to `runs/` are always
-plain.
+Generation does not modify reference files by default. Use `--append-references PATH` to add new references to `PATH`. If the file does not exist, it is created atomically. If it does exist, it is validated before the search starts so malformed TOML is reported instead of overwritten.
+
+Progress bars appear on stderr only when it is a terminal. Color appears only when stdout is a terminal. Set `NO_COLOR=1` to disable color. Piped or redirected output is plain text, and files written to `runs/` are always plain text.
 
 ### Measuring variance
 
@@ -418,24 +338,16 @@ Reducing the anneal depth alone is not enough, so the defaults stay at
 
 ### Model parameters
 
-The scoring model's coefficients live in `config/model/`:
+The scoring model coefficients are in `config/model/`:
 
-- `calibrated.json` — the fitted and audited reference model. The score baseline,
-  `check-baseline`, `audit` and the tests are tied to this file, so don't edit it
-  by hand; refit it with the tools in `fitting/`.
-- `anchors.json` — runtime audit anchors. The fresh-fit starting point is
-  `fitting/seed.json`.
+- `calibrated.json`: The fitted, audited reference model. The score baseline, `check-baseline`, `audit`, and tests depend on this file. Do not edit it by hand. Refit it using the tools in `fitting/`.
+- `anchors.json`: Runtime audit anchors. The starting point for a fresh fit is `fitting/seed.json`.
 
-Point `model.parameters_file` in the config at the file to use. To make your own
-variant, copy `calibrated.json` and change the numbers you care about. Roll
-preferences don't need a parameter file: use [`roll_tiers`](#roll-tiers).
+Set `model.parameters_file` in the config to choose a file. To create a variant, copy `calibrated.json` and change the values you want. Roll preferences do not need a parameter file. Use [`roll_tiers`](#roll-tiers).
 
 ### Priority tiers
 
-`priority_list` groups objective terms into ordered tiers, most important first.
-With N tiers, tier t (0 = highest) is multiplied by `1 + 0.5 * (N - t - 1)`, so
-earlier tiers weigh more. Terms: `sfbs-sfts`, `scissors`, `redirects`, `rolls`,
-`alternation`, `finger_balance`.
+`priority_list` groups objective terms into ordered tiers, from most to least important. With N tiers, tier t (starting at 0) is multiplied by `1 + 0.5 * (N - t - 1)`. Earlier tiers therefore have more weight. Available terms are `sfbs-sfts`, `scissors`, `redirects`, `rolls`, `alternation`, and `finger_balance`.
 
 ```yaml
 priority_list:
@@ -443,21 +355,17 @@ priority_list:
   - scissors                   # x2.5
   - redirects                  # x2.0
   - rolls                      # x1.5
-  - [alternation, finger_balance]  # x1.0  (tiers can hold several terms)
+  - [alternation, finger_balance]  # x1.0; tiers can include multiple terms
 ```
 
-- The list is always applied as written. To weight every term equally, put them
-  all in a single tier.
-- A term left out of the list is switched off (multiplier 0), and `generate`
-  prints a warning when that happens.
-- The effective multipliers are printed at the top of every `generate` run.
-- Tiers scale a whole category. How bad an individual pattern is within it (for
-  example harmless versus severe scissors, or which redirects are worst) comes
-  from the model's cost curves, the `conditions` list and `redirect_tiers`.
+- The list is applied as written. To weight all terms equally, put them in one tier.
+- Terms omitted from the list are disabled, with a multiplier of 0. `generate` prints a warning when this happens.
+- `generate` prints the effective multipliers at the start of each run.
+- Tiers scale entire categories. The model's cost curves, the `conditions` list, and `redirect_tiers` determine how costly individual patterns are within a category. For example, they determine which scissors are mild or severe and which redirects are worst.
 
 ### Redirect tiers
 
-`redirect_tiers` ranks same-hand redirect patterns from most preferred to most avoided. Fingers are numbered per hand (`1=index`, `2=middle`, `3=ring`, `4=pinky`), and every entry must be a direction reversal such as `1-2-1` or `2-1-3`.
+`redirect_tiers` ranks same-hand redirect patterns from most preferred to most avoided. Fingers are numbered separately for each hand: `1=index`, `2=middle`, `3=ring`, `4=pinky`. Each entry must describe a direction reversal, such as `1-2-1` or `2-1-3`.
 
 ```yaml
 redirect_tiers:
@@ -471,15 +379,17 @@ redirect_tiers:
 redirect_tier_weights: [0.0, 0.05, 0.10, 2.0, 3.5, 5.0]
 ```
 
-`redirect_tier_weights` gives the base cost of each tier, aligned with `redirect_tiers`. The `redirects` priority multiplier still applies on top. Tier 1 is free, tiers 2 and 3 are small tie-breakers, and the later tiers follow the original severity ordering. Unlisted same-hand turns are charged the worst configured tier, so the weights also act as a fallback floor.
+`redirect_tier_weights` sets the base cost for each tier, in the same order as `redirect_tiers`. The `redirects` priority multiplier also applies. Tier 1 is free, and tiers 2 and 3 are small tie-breakers. The later tiers retain the original severity ordering. Unlisted same-hand turns receive the cost of the worst configured tier, so the last weight is also a fallback floor.
 
-The current ordering is a user preference rather than a swept optimum: the first tier is free, the next two order near-equal alternatives, and the remaining tiers preserve the older severity ranking. Re-run `just sweep` when changing the tier ordering or weights.
+The current ordering reflects a user preference, not a search-tested optimum. The first tier is free, the next two distinguish near-equal options, and the remaining tiers preserve the older severity ranking. Run `just sweep` when changing the tier order or weights.
 
-`redirect_scale` is the legacy global multiplier (default `1.0`) and still works when `redirect_tier_weights` is absent, preserving old configs. It cannot be combined with per-tier weights. With the old tier curve it applied the calibrated `W_REDIRECT`–`W_REDIRECT_WEAK` endpoints evenly; the shipped config now uses explicit weights instead.
+`redirect_scale` is a legacy global multiplier with a default of `1.0`. It works with older configs that do not define `redirect_tier_weights`, but cannot be combined with per-tier weights. With the old tier curve, it applied the calibrated `W_REDIRECT` to `W_REDIRECT_WEAK` endpoints evenly. The shipped config now uses explicit weights.
 
 ### SFS tiers
 
-`sfs_tiers` ranks same-finger skipgrams (SFS) from most preferred to most avoided. An SFS is a triple whose first and third physical fingers match; the middle finger differs, such as `1-2-1`. The repeated outer finger fixes the hand; flexible fingering may put the middle key on the other hand, and its rank still describes the finger type. Patterns use the same per-hand numbering as `redirect_tiers` (`1=index`, `2=middle`, `3=ring`, `4=pinky`).
+`sfs_tiers` ranks same-finger skipgrams (SFS) from most preferred to most avoided. An SFS is a three-finger pattern where the first and third physical fingers match and the middle finger differs, such as `1-2-1`.
+
+The repeated outer finger determines the hand. Flexible fingering may place the middle key on the other hand, but the rank still describes the finger type. Patterns use the same per-hand numbering as `redirect_tiers`: `1=index`, `2=middle`, `3=ring`, `4=pinky`.
 
 ```yaml
 sfs_tiers:
@@ -492,32 +402,34 @@ sfs_tiers:
 sfs_tier_weights: [0.8, 1.0, 1.2, 1.6, 2.0]
 ```
 
-`sfs_tier_weights` are **multipliers**, not absolute costs. They scale the existing distance-dependent base SFS cost (`2.5` near, `3.5` far), so the near/far distinction is preserved. The `sfbs-sfts` priority and `general.sfs_scale` still apply on top. Weights must increase strictly from the best tier to the worst. Unlisted patterns keep a multiplier of `1.0`; unlike `redirect_tier_weights`, the last tier is not an unlisted fallback. When the weights are omitted, the default multipliers span `1.0` at the best tier to `2.0` at the worst tier.
+`sfs_tier_weights` are multipliers, not fixed costs. They scale the existing distance-based SFS cost, which is `2.5` for near patterns and `3.5` for far patterns. This keeps the near/far distinction. The `sfbs-sfts` priority and `general.sfs_scale` also apply.
 
-This table covers all 16 possible rank patterns. It is an experiment starting point, not part of the shipped config. The four same-rank triples (`1-1-1`, `2-2-2`, `3-3-3`, `4-4-4`) describe a cross-hand middle of the same finger type; three presses of one physical finger are a same-finger trigram and never reach this classifier. `analyze` reports repeat-free per-tier and per-pattern SFS shares (`sfs_tier_N` and `sfs_A_B_C` in the JSON) plus `sfs_unlisted` when a pattern is absent from the table; these use the same set as `sfs_true`. The legacy `sfs` category still includes repeated keys.
+Weights must increase strictly from the best tier to the worst. Unlisted patterns keep a multiplier of `1.0`; unlike `redirect_tier_weights`, the last tier is not a fallback for unlisted patterns. If weights are omitted, the default multipliers range from `1.0` for the best tier to `2.0` for the worst.
+
+This table covers all 16 possible rank patterns and is an experimental starting point, not part of the shipped config. The four same-rank patterns (`1-1-1`, `2-2-2`, `3-3-3`, `4-4-4`) describe a cross-hand middle finger of the same type. Three presses on one physical finger are classified as a same-finger trigram and never reach this classifier.
+
+`analyze` reports repeat-free SFS shares by tier and pattern in the JSON fields `sfs_tier_N` and `sfs_A_B_C`. It also reports `sfs_unlisted` when a pattern is missing from the table. These fields use the same set as `sfs_true`. The legacy `sfs` category still includes repeated keys.
 
 ### Roll tiers
 
-`roll_tiers` ranks directed same-hand finger pairs from the most to the least rewarded roll. A pair is `"from-to"` in the same per-hand numbering as the redirect tiers (`1=index`, `2=middle`, `3=ring`, `4=pinky`), so `"1-2"` is index then middle and `"2-1"` is middle then index. Only neighbouring fingers can roll.
+`roll_tiers` ranks directed same-hand finger pairs from most to least rewarded. A pair is written as `"from-to"` and uses the same per-hand numbering as the redirect tiers: `1=index`, `2=middle`, `3=ring`, `4=pinky`. For example, `"1-2"` means index then middle, while `"2-1"` means middle then index. Only neighboring fingers can roll.
 
 ```yaml
 roll_tiers:
-  - ["1-2"]            # index -> middle: the most rewarded roll
-  - ["2-1", "3-2"]     # middle -> index and ring -> middle
+  - ["1-2"]            # index to middle: the most rewarded roll
+  - ["2-1", "3-2"]     # middle to index and ring to middle
 ```
 
-- With N tiers, tier t (0 = highest) earns a roll credit of `-0.60 * (N - t) / N` per pair, so a single tier earns the full `-0.60`. The credit still fades with key distance and is multiplied by the `rolls` priority.
-- A listed pair replaces the model's own weight for that pair and direction (`r_MI`, `r_RM_in`, `r_RM_out`, `r_PR_in`, `r_PR_out`). Unlisted pairs keep the model's weight, and the calibrated model is unchanged when `roll_tiers` is absent.
-- The unlisted direction bias scales with the weaker finger: index<->middle is a tie, ring->middle is slightly preferred over middle->ring, and pinky->ring is strongly preferred over ring->pinky.
-- This is a per-pair preference, not a redirect penalty: a redirect such as `1-2-1` still collects the credit of each pair it contains. To avoid redirects, use `redirect_tiers` and `redirect_tier_weights`.
-- `analyze` reports the share of letter bigrams in each tier and each pair (`roll_tier_N` and `roll_A_B` in the JSON).
-- `roll_scale` (top-level, default `1.0`) multiplies roll credits without scaling the separate leap penalty. Use it for controlled roll-priority sweeps; lowering `rolls` in `priority_list` still scales both rolls and leaps. Use a config-variant sweep (`just sweep`) to measure the effect on rolls, redirects, and SFS together.
+- With N tiers, tier t (starting at 0) earns a roll credit of `-0.60 * (N - t) / N` per pair. A single tier earns the full `-0.60`. The credit decreases with key distance and is multiplied by the `rolls` priority.
+- A listed pair replaces the model's weight for that pair and direction (`r_MI`, `r_RM_in`, `r_RM_out`, `r_PR_in`, `r_PR_out`). Unlisted pairs keep their model weights. If `roll_tiers` is absent, the calibrated model is unchanged.
+- Direction preferences for unlisted pairs depend on the weaker finger. Index and middle are equally weighted. Ring-to-middle is slightly preferred over middle-to-ring, and pinky-to-ring is strongly preferred over ring-to-pinky.
+- This is a per-pair preference, not a redirect penalty. A redirect such as `1-2-1` still receives credit for each pair it contains. Use `redirect_tiers` and `redirect_tier_weights` to penalize redirects.
+- `analyze` reports the share of letter bigrams in each tier and pair in the JSON fields `roll_tier_N` and `roll_A_B`.
+- `roll_scale` is a top-level setting with a default of `1.0`. It scales roll credits without scaling the separate leap penalty. Use it for controlled roll-priority sweeps. Lowering `rolls` in `priority_list` scales both rolls and leaps. Use a config-variant sweep with `just sweep` to measure changes in rolls, redirects, and SFS together.
 
 ### Scissor tiers
 
-`scissor_tiers` scales the continuous scissor cost by severity band. Bands are
-fixed, from mild to extreme, and every name in the list is optional; an omitted
-band keeps a multiplier of `1.0`.
+`scissor_tiers` scales the continuous scissor cost by severity band. Bands are fixed, from mild to extreme. Each band is optional. An omitted band keeps a multiplier of `1.0`.
 
 ```yaml
 scissor_tiers:
@@ -527,15 +439,14 @@ scissor_tiers:
   - {band: extreme, multiplier: 0.12}
 ```
 
-- The multiplier is applied to the pair strain before the `scissors` priority tier, so the worst forms can rank near SFB/SFT while mild stretches stay cheap.
-- Band membership comes from intrinsic strain: mild below `3`, moderate below `5`, severe below `8`, and extreme at `8` or above. Multipliers do not move a scissor between bands.
-- `analyze` reports count, share, weighted cost, and multiplier for every band.
-- Hard conditions still forbid blocked scissors; a tier multiplier never makes an impossible form reachable.
+- The multiplier applies to pair strain before the `scissors` priority tier. This can make the worst forms rank near SFB/SFT while keeping mild stretches inexpensive.
+- Band membership depends on intrinsic strain: mild is below `3`, moderate is below `5`, severe is below `8`, and extreme is `8` or higher. Multipliers do not change a scissor's band.
+- `analyze` reports the count, share, weighted cost, and multiplier for each band.
+- Hard conditions still forbid blocked scissors. A tier multiplier cannot make an impossible form reachable.
 
 ### Finger load and strength
 
-`finger_balance` sets the target share of strokes for each finger. The shipped
-target is P 9%, R 12.5%, M 14%, I 14.5% on both hands:
+`finger_balance` sets the target share of strokes for each finger. The shipped targets are P 9%, R 12.5%, M 14%, and I 14.5% on each hand:
 
 ```yaml
 finger_balance:
@@ -549,39 +460,21 @@ finger_balance:
   RI: 14.5
 ```
 
-`finger_balance_source` selects which fingering supplies the load used by the
-balance penalty. The penalty is off whenever `finger_balance` is absent from
-`priority_list`, regardless of this setting.
+`finger_balance_source` selects which fingering is used to calculate the balance penalty. The penalty is disabled whenever `finger_balance` is absent from `priority_list`, regardless of this setting.
 
-- `chosen` (default): run the same context-dependent trigram DP used by
-  `analyze`, then accumulate the fingers it actually selected. It respects
-  `alt_fingers` allow/block rules, geometry reachability, and the selected
-  fingering mode. It does not bypass those rules and does not invent a
-  fingering just to improve balance.
-- `default`: accumulate each letter's corpus frequency on the physical key's
-  fixed fingermap finger. Alternative and context-dependent fingerings are
-  ignored.
+- `chosen` (default): Runs the same context-dependent trigram dynamic program (DP) used by `analyze`, then counts the fingers it selects. It respects `alt_fingers` allow/block rules, geometry reachability, and the selected fingering mode. It does not bypass those rules or choose a fingering just to improve balance.
+- `default`: Counts each letter's corpus frequency using the physical key's fixed fingermap finger. It ignores alternative and context-dependent fingerings.
 
-For example, place `H` on a key whose physical fingermap finger is `RR`, and
-allow the left-index alternative:
+For example, put `H` on a key whose physical fingermap finger is `RR`, and allow the left-index alternative:
 
 ```yaml
 alt_fingers:
   - {ngram: [H], fingers: [LI], mode: allow}
 ```
 
-With `finger_balance_source: default`, every `H` press contributes to `RR`.
-With `chosen`, the DP follows the allowed rule and those same `H` presses
-contribute to `LI`. If the rule is removed, blocked, or the alternative is
-unreachable, `chosen` falls back to the permitted fingering (the physical
-fingermap when no alternative is available); `default` is unchanged either
-way. The regression tests in `src/search/mod.rs` pin this difference and verify
-that both modes respect the same allow/block and reachability rules.
+With `finger_balance_source: default`, each `H` press counts toward `RR`. With `chosen`, the DP follows the allow rule, so those presses count toward `LI`. If the rule is removed, blocked, or unreachable, `chosen` falls back to the permitted fingering. If no alternative is available, it uses the physical fingermap. `default` does not change. Regression tests in `src/search/mod.rs` verify this difference and confirm that both modes respect the same allow/block and reachability rules.
 
-`finger_strength` adds a frequency-weighted cost to each corpus trigram for the
-fingers the DP selects. Bare `P`/`R`/`M`/`I` apply to both hands; explicit
-`LP`/`LR`/... tokens override one hand. Values are non-negative and default to
-0:
+`finger_strength` adds a frequency-weighted cost for the fingers selected by the DP for each corpus trigram. Bare `P`, `R`, `M`, and `I` values apply to both hands. Explicit values such as `LP` and `LR` override one hand. Values must be non-negative and default to `0`.
 
 ```yaml
 finger_strength:
@@ -591,24 +484,13 @@ finger_strength:
   I: 0.05
 ```
 
-The strength vector is shared by both hands. Higher values steer generation
-away from weak or uncomfortable fingers. This is a separate
-frequency-weighted objective: each corpus trigram pays the strength cost of
-the fingers the DP actually selects, so top letters and n-grams dominate the
-result. Strength is not folded into travel geometry, and `analyze` reports the
-strength contribution separately in `score_breakdown.finger_strength`. The
-separate `rest_penalty` preference is included in `key_effort`.
+The strength vector is shared between hands. Higher values steer generation away from weaker or less comfortable fingers. This is a separate frequency-weighted objective. Each corpus trigram pays the strength cost of the fingers selected by the DP, so frequent letters and n-grams have more influence. Strength is not part of travel geometry. `analyze` reports it separately in `score_breakdown.finger_strength`. The separate `rest_penalty` preference is included in `key_effort`.
 
-`finger_balance` is demoted to a tie-breaker tier. It is not a primary goal,
-but when it is enabled a guardrail keeps every finger from being ignored:
-usage below half of its configured target receives an additional penalty. The
-guardrail is part of the balance objective, so it is off when `finger_balance`
-is omitted from `priority_list`.
+`finger_balance` is a tie-breaker, not a primary goal. When enabled, a guardrail adds a penalty if a finger's usage falls below half its configured target. This guardrail is part of the balance objective, so it is disabled when `finger_balance` is absent from `priority_list`.
 
 ### Preference calibration
 
-The final weights were checked with the P1 sweep across SHaI and Douglas using
-three seeds per variant:
+The final weights were checked with the P1 sweep across SHaI and Douglas, using three seeds per variant:
 
 ```sh
 python3 utils/preference_sweep.py \
@@ -617,8 +499,7 @@ python3 utils/preference_sweep.py \
   --secondary-rounds 1 --polish-rounds 1
 ```
 
-Historical mean results on the selected layouts under the previous 5-tier
-redirect objective:
+Historical mean results for the selected layouts under the previous 5-tier redirect objective:
 
 | Variant | Trigram same-finger | Redirects | Mild scissors | Strength |
 |---------|-------------------:|----------:|--------------:|---------:|
@@ -631,113 +512,95 @@ redirect objective:
 | `scissor-extreme-mid` | 6.691 | 2.229% | 0.201 | 0.176 |
 | `roll-ring-middle` | 6.686 | 1.923% | 0.216 | 0.181 |
 
-The shipped vector sits on the measured boundary: every variant that lowered
-redirects paid for it with a higher mild-scissor cost, which has higher
-priority. Softening redirect weights lowered scissor cost but raised the
-redirect rate by about 0.5 percentage points, undoing the P7 floor. No variant
-improved a higher-priority metric without regressing another, so the calibrated
-values are retained and pinned by tests.
+The shipped vector is on the measured boundary. Every variant that reduced redirects increased mild-scissor cost, which has higher priority. Softer redirect weights lowered scissor cost but raised the redirect rate by about 0.5 percentage points, undoing the P7 floor. No variant improved a higher-priority metric without worsening another, so the calibrated values remain unchanged and are pinned by tests.
 
-The table above uses the analyzer's legacy trigram same-finger share
-(`legacy_sfb_sft = legacy_sfb_tri + legacy_sft`), not conventional bigram SFB
-and not the repeat-free `sfb_sft_true`. On the current `shiro` layout the legacy
-share is almost entirely adjacent repeated characters: the corpus has `6.67%`
-adjacent-repeat trigrams, matching `legacy_sfb_sft = 6.673%`, while the true,
-repeat-free values are `sfb_true = 0`, `sft_true = 0`, and `sfs_true = 2.306%`
-under flexible fingering. Conventional bigram SFB is `0.000%`. Do not compare
-the legacy fields directly with community SFS/SFB tables.
+The table uses the analyzer's legacy trigram same-finger share, `legacy_sfb_sft = legacy_sfb_tri + legacy_sft`. It is not conventional bigram SFB or the repeat-free `sfb_sft_true`.
 
-Final check on the retained `shiro` layout
-(`bthcrmdisjnply'eougavkxz,q.wf/`) under the shipped `rest_penalty: 0.2`:
-primary `4.558227`, secondary `4.770269`, true same-finger trigrams
-`sfb_true = 0`, `sft_true = 0`, `sfb_sft_true = 0`, `sfs_true = 2.306%`,
-repeats `repeat_adjacent = 6.673%`, redirects `3.956%`, rolls `47.281%`,
-mild scissor cost `0.181`, frequency-weighted strength `0.176`; `audit` passes
-`166/166` rulings. A full search with this preference selects
-`ftrhcguenjsvld'oawpimzxky,.bq/`, which puts `e` on the right-middle rest key:
-primary `4.506751`, secondary `4.658233`.
-Fixed-fingering mode is a diagnostic only; it is not an optimization target and
-must not be used to penalize context-dependent alt fingering.
+On the current `shiro` layout, the legacy share is almost entirely adjacent repeated characters. The corpus has `6.67%` adjacent-repeat trigrams, matching `legacy_sfb_sft = 6.673%`. With flexible fingering, the repeat-free values are `sfb_true = 0`, `sft_true = 0`, and `sfs_true = 2.306%`. Conventional bigram SFB is `0.000%`. Do not compare the legacy fields directly with community SFS/SFB tables.
+
+Final check on the retained `shiro` layout (`bthcrmdisjnply'eougavkxz,q.wf/`) using the shipped `rest_penalty: 0.2`:
+
+- Primary: `4.558227`
+- Secondary: `4.770269`
+- True same-finger trigrams: `sfb_true = 0`, `sft_true = 0`, `sfb_sft_true = 0`
+- `sfs_true`: `2.306%`
+- Adjacent repeats (`repeat_adjacent`): `6.673%`
+- Redirects: `3.956%`
+- Rolls: `47.281%`
+- Mild scissor cost: `0.181`
+- Frequency-weighted strength: `0.176`
+- `audit`: passed `166/166` rulings
+
+A full search with this preference selects `ftrhcguenjsvld'oawpimzxky,.bq/`. It puts `e` on the right-middle rest key. Its primary score is `4.506751`, and its secondary score is `4.658233`.
+
+Fixed-fingering mode is for diagnostics only. It is not an optimization target and must not be used to penalize context-dependent alternative fingering.
 
 ### Conditions
 
-Condition rules are evaluated from top to bottom; the first matching rule wins. `allow: false` forbids a matching pattern and `allow: true` permits it. Unless `reverse: true` is specified, a scissor rule matches both regular and reverse scissors.
+Condition rules run from top to bottom. The first matching rule applies. `allow: false` forbids a matching pattern; `allow: true` permits it. Unless `reverse: true` is set, a scissor rule matches both regular and reverse scissors.
 
-`fingers` matches when either endpoint is in the listed set. Use `pairs` when the rule must match both endpoints exactly, for example `pairs: [[LR, LP], [RR, RP]]` for ring/pinky pairs in either direction. Pair entries must use explicit hand/finger tokens.
+`fingers` matches when either endpoint is in the listed set. Use `pairs` when both endpoints must match exactly. For example, `pairs: [[LR, LP], [RR, RP]]` matches ring/pinky pairs in either direction. Pair entries must use explicit hand and finger tokens.
 
-All condition rules apply to same-hand key pairs. Cross-hand pairs are always allowed by this engine, so `pairs` must name two fingers on the same hand; cross-hand pairs are rejected at config load. A `fingers` set may list tokens from both hands because it matches either endpoint of a same-hand pair. Unsupported fields for a condition type are rejected instead of being silently ignored.
+Conditions apply only to same-hand key pairs. Cross-hand pairs are always allowed, so `pairs` must specify two fingers on the same hand. Configs with cross-hand pairs are rejected. A `fingers` set may include tokens from both hands because it matches either endpoint of a same-hand pair. Unsupported fields are rejected rather than ignored.
 
-The shipped condition list is a built-in default and stays disabled because the fitted model already implements those native rules. Editing the list enables the conditions engine for the edited list; the built-in defaults are kept in `src/config/mod.rs` (and `utils/config.py`) so a config that still matches them stays disabled.
+The shipped condition list is a built-in default and stays disabled because the fitted model already includes those rules. Editing the list enables the conditions engine for the edited list. The built-in defaults are in `src/config/mod.rs` and `utils/config.py`. A config that still matches those defaults remains disabled.
 
 ## Analysis
+
 > Details about shirolyzer's layout analysis
 
-The **shirolyzer** analyzer uses the same configuration, geometry, model, and fingering rules as the generator. It reports:
+The **shirolyzer** analyzer uses the generator's configuration, geometry, model, and fingering rules. It reports:
 
-- bigram categories such as SFBs, scissors, and stretches;
-- trigram patterns including rolls, redirects, alternation, and the repeat-free true same-finger diagnostics `sfb_true`, `sft_true`, `sfb_sft_true`, and `sfs_true`; repeats are reported separately as `repeat_adjacent`, `repeat_skip`, and `repeat_all`;
-- the legacy `sft`, `sfb_tri`, `sfb_sft`, and `sfs` values, shown as `legacy_*` in the text report; they retain their budget meaning but include repeated physical keys and are not conventional same-finger comparisons;
-- when `redirect_tiers` is configured, per-tier and per-pattern redirect percentages plus `redirect_unclassified` for unlisted turns; the older `redirect`/`redirect_weak` categories remain as deprecated overlapping diagnostics;
-- when `sfs_tiers` is configured, repeat-free per-tier and per-pattern SFS percentages plus `sfs_unlisted` for unlisted patterns;
-- when `roll_tiers` is configured, the share of letter bigrams in each roll tier and pair; the six directed pair shares (`roll_1_2` ... `roll_4_3`) are always in the JSON;
-- per-finger usage against the configured finger-balance targets, plus the
-  frequency-weighted strength cost of the top letters, bigrams, and trigrams;
-- a report-only Ctrl shortcut check for `z, x, c, v, t, y`: the physical key,
-  hand, chosen and default finger, ring-alt availability, and whether left
-  Ctrl (treated as LP) plus that key is same-hand or same-finger. A shortcut
-  on a pinky physical key can use that hand's ring finger, so it is not counted
-  as a same-finger conflict;
-- a report-only human-factors section: cross-hand alt shares and contexts,
-  dead punctuation keys, the unmodeled apostrophe, shifted symbols, and common
-  punctuation bigrams;
-- the pattern-model score, including priority-tier weighting;
-- a per-term score decomposition (`score_breakdown` in JSON and a text table)
-  that reconstructs the primary score from key effort, pair terms, trigram
-  terms, the separate finger-strength objective, gate penalties, and space
-  costs.
+- Bigram categories, including SFBs, scissors, and stretches.
+- Trigram patterns, including rolls, redirects, alternation, and the repeat-free same-finger metrics `sfb_true`, `sft_true`, `sfb_sft_true`, and `sfs_true`. Repeats are reported separately as `repeat_adjacent`, `repeat_skip`, and `repeat_all`.
+- Legacy `sft`, `sfb_tri`, `sfb_sft`, and `sfs` values. The text report labels these `legacy_*`. They retain their budget meaning, but include repeated physical keys and are not conventional same-finger comparisons.
+- If `redirect_tiers` is configured, redirect percentages by tier and pattern, plus `redirect_unclassified` for unlisted turns. The older `redirect` and `redirect_weak` categories remain as deprecated, overlapping diagnostics.
+- If `sfs_tiers` is configured, repeat-free SFS percentages by tier and pattern, plus `sfs_unlisted` for unlisted patterns.
+- If `roll_tiers` is configured, letter-bigram shares by roll tier and pair. The six directed pair shares (`roll_1_2` through `roll_4_3`) are always included in the JSON.
+- Finger usage compared with the configured balance targets, and frequency-weighted strength costs for the most common letters, bigrams, and trigrams.
+- A report-only Ctrl shortcut check for `z`, `x`, `c`, `v`, `t`, and `y`. It shows the physical key, hand, chosen and default finger, ring-alt availability, and whether left Ctrl (treated as LP) plus the key uses the same hand or finger. A shortcut on a pinky physical key can use that hand's ring finger, so it is not counted as a same-finger conflict.
+- A report-only human-factors section covering cross-hand alt shares and contexts, dead punctuation keys, the unmodeled apostrophe, shifted symbols, and common punctuation bigrams.
+- The pattern-model score, including priority-tier weighting.
+- A per-term score breakdown. The JSON field `score_breakdown` and the text table show how key effort, pair terms, trigram terms, finger strength, gate penalties, and space costs combine to produce the primary score.
 
-`analyze` uses the most recent `generate` result when the layout argument is omitted. The analyzer and generator share the same config, model, tables, and primary-sacrifice metrics; tests pin space scoring and verify that the score breakdown reconstructs the primary score. Generated layouts still depend on the search budget, seed, and secondary objective.
+If no layout is specified, `analyze` uses the most recent `generate` result. The analyzer and generator use the same config, model, tables, and primary-sacrifice metrics. Tests pin space scoring and verify that the score breakdown reconstructs the primary score. Generated layouts also depend on the search budget, seed, and secondary objective.
 
 ### True same-finger metrics
 
-The true same-finger metrics use physical keys, not only finger numbers:
+True same-finger metrics use physical keys, not just finger numbers:
 
-- `sfb_true`: three distinct keys, adjacent keys share the selected finger, and the trigram is not a true SFT.
-- `sft_true`: three distinct keys, all three selected fingers are the same.
-- `sfb_sft_true`: `sfb_true + sft_true`.
-- `sfs_true`: three distinct keys, the first and third selected fingers are the same, and the middle finger differs.
-- `repeat_adjacent`: an adjacent pair is the same physical key.
-- `repeat_skip`: the first and third keys are the same physical key and the middle differs.
-- `repeat_all`: any pair in the trigram is the same physical key.
+- `sfb_true`: Three distinct keys. Adjacent keys use the same selected finger, and the trigram is not a true SFT.
+- `sft_true`: Three distinct keys, all using the same selected finger.
+- `sfb_sft_true`: The sum of `sfb_true` and `sft_true`.
+- `sfs_true`: Three distinct keys. The first and third use the same selected finger, and the middle finger differs.
+- `repeat_adjacent`: An adjacent pair uses the same physical key.
+- `repeat_skip`: The first and third keys are the same physical key, and the middle key differs.
+- `repeat_all`: At least two keys in the trigram are the same physical key.
 
-Repeats are not SFBs: a repeated physical key always uses the same finger, so a repeat cannot be a same-finger risk on distinct keys. The legacy fields still count repeats because the primary-sacrifice budget intentionally does so.
+Repeats are not SFBs. A repeated physical key always uses the same finger, so it cannot be a same-finger risk across distinct keys. Legacy fields still count repeats because the primary-sacrifice budget intentionally includes them.
 
-Every true metric is reported three ways in the text report and JSON: the chosen flexible-DP fingering, the default fingermap as `<name>_default`, and the difference as `<name>_delta` (`chosen - default`). A negative delta means alt fingering reduced the metric. Repeats are fingering-independent, so their deltas are zero. These diagnostics are report-only: they do not change the primary score, the budget, or the fitted objective.
+The text report and JSON show every true metric in three forms: the chosen flexible-DP fingering, the default fingermap as `<name>_default`, and the difference as `<name>_delta` (`chosen - default`). A negative delta means alternative fingering reduced the metric. Repeats do not depend on fingering, so their deltas are zero. These diagnostics do not change the primary score, budget, or fitted objective.
 
 ```sh
 target/release/shirolyzer analyze "bthcrmdisjnply'eougavkxz,q.wf/"
 target/release/shirolyzer worst "bthcrmdisjnply'eougavkxz,q.wf/"
 ```
 
-On the shipped `shiro` layout the chosen flexible fingering reports `sfb_true = sft_true = sfb_sft_true = 0`, `sfs_true = 2.306%`, and `repeat_adjacent = 6.673%`. The default fingermap reports `sfb_true = 7.217%`, `sft_true = 0.213%`, and `sfs_true = 8.185%`, which is the alt-fingering effect the flexible model is designed to capture.
+On the shipped `shiro` layout, chosen flexible fingering reports `sfb_true = sft_true = sfb_sft_true = 0`, `sfs_true = 2.306%`, and `repeat_adjacent = 6.673%`. The default fingermap reports `sfb_true = 7.217%`, `sft_true = 0.213%`, and `sfs_true = 8.185%`. This shows the effect of alternative fingering captured by the flexible model.
 
 ### Human-factors diagnostics
 
-The human-factors section is report-only. It never changes the primary score, the budget, or the search.
+The human-factors section is for reporting only. It does not change the primary score, budget, or search.
 
-- Cross-hand alt use lists the total share of letter strokes, then per-letter chosen share, default-finger share, and the top contexts. On the shipped layout `m` and `e` are the main cross-hand users (`m` is about `99.5%` left index on physical `Y`, `e` about `30.8%` left index on physical `H`, and the total is about `6.2%`).
-- Punctuation reports every physical punctuation key that is dead in the current layout, the shifted symbol for each moved punctuation key, the apostrophe key, and a fixed short list of programming/prose bigrams that cross those keys. On the shipped layout the dead keys are `G`, `B`, `M`, and `/`; the apostrophe is on `G` (`AC05`), and the generated xkb file also adds apostrophe keys on `AC11` and `LSGT`; apostrophe n-grams are evaluated separately by `apostrophe` and by the final punctuation placement in `generate`, not by the primary score.
-- Flow and finger travel already price cross-hand reach, and alt fingering is not penalised. This section exposes the tradeoff; it does not add a cross-hand penalty or a punctuation score.
+- **Cross-hand alt use:** Shows the total share of letter strokes, then each letter's chosen share, default-finger share, and most common contexts. On the shipped layout, `m` and `e` are the main cross-hand users. About `99.5%` of `m` uses the left index on physical `Y`; about `30.8%` of `e` uses the left index on physical `H`. The total is about `6.2%`.
+- **Punctuation:** Lists every physical punctuation key that is unused in the current layout, the shifted symbol for each moved punctuation key, the apostrophe key, and a short fixed list of programming and prose bigrams that cross those keys. On the shipped layout, the unused keys are `G`, `B`, `M`, and `/`. The apostrophe is on `G` (`AC05`), and the generated XKB file also adds apostrophe keys on `AC11` and `LSGT`. `apostrophe` analysis and the final punctuation placement in `generate` evaluate apostrophe n-grams separately from the primary score.
+- **Flow and finger travel:** Already account for cross-hand reach, and alternative fingering is not penalized. This section shows the tradeoffs but adds no cross-hand penalty or punctuation score.
 
 ### Common-word analysis
 
-`words` scores a layout against a word-frequency list. Each line can be
-`word count` or just `word`; frequencies are used as weights, so the aggregate
-costs and feature counts describe common text rather than a flat dictionary.
-The report includes weighted average bigram and trigram costs, true SFS,
-onehand, redirect, and repeat rates, plus the words contributing the most cost
-or the most uncomfortable patterns. Apostrophes are scored on the layout's
-apostrophe key when present.
+`words` scores a layout using a word-frequency list. Each line can contain `word count` or just `word`. Counts act as weights, so aggregate costs and feature rates represent common text rather than an unweighted dictionary.
+
+The report includes weighted average bigram and trigram costs, true SFS, onehand, redirect, and repeat rates. It also lists the words that contribute the most cost or the most uncomfortable patterns. Apostrophes are scored on the layout's apostrophe key when one is present.
 
 ```sh
 target/release/shirolyzer words \
@@ -745,10 +608,7 @@ target/release/shirolyzer words \
   --wordlist words.txt --limit 10000 --top 20
 ```
 
-`--out-corpus` writes a parsed letter/bigram/trigram corpus from the same
-weighted word list. That corpus can be passed to `generate` as a secondary
-corpus, which lets a common-word objective participate in the search without
-changing the primary corpus:
+`--out-corpus` writes a parsed letter, bigram, and trigram corpus from the weighted word list. Pass that corpus to `generate` as a secondary corpus to include a common-word objective without changing the primary corpus:
 
 ```sh
 target/release/shirolyzer words \
@@ -758,43 +618,22 @@ target/release/shirolyzer generate \
   --secondary-corpus /tmp/common-words
 ```
 
-The command is diagnostic by default. It does not change the primary score,
-the generator objective, or the stored baselines. Merging the emitted corpus
-into the primary objective requires a weighted merge; passing it directly as an
-extra `--primary-corpus` treats it as an additional corpus at full weight. In
-the common-word review a weighted blend reduced the named same-hand stretches
-but shifted cost onto other frequent bigrams and raised the primary score, so
-the shipped layout was retained.
+By default, this command is diagnostic. It does not change the primary score, generator objective, or stored baselines. To merge the output into the primary objective, use a weighted merge. Passing it directly as an extra `--primary-corpus` treats it as an additional corpus at full weight.
+
+In a common-word review, a weighted blend reduced the named same-hand stretches but shifted cost to other frequent bigrams and raised the primary score. The shipped layout was therefore retained.
 
 ### Preference metrics
 
-`analyze` also writes a `preference` block for the primary corpus and, when one
-is configured, the secondary corpus. The text report prints a compact summary;
-`--out-json` contains the full top-25 lists and all per-pattern values. These
-metrics are observational: they do not feed back into the score or change any
-baseline.
+`analyze` writes a `preference` block for the primary corpus and, if configured, the secondary corpus. The text report shows a short summary. `--out-json` includes the full top-25 lists and all per-pattern values. These metrics are for observation only. They do not affect the score or change any baseline.
 
-- `scissor_bands` groups scissors by intrinsic severity: `mild` below `3`,
-  `moderate` from `3` to below `5`, `severe` from `5` to below `8`, and
-  `extreme` at `8` or above. Each band reports its configured multiplier,
-  count, share of corpus bigrams, and frequency-weighted cost.
-  `scissor_categories` keeps the existing category breakdown.
-- `redirect_tiers` reports count, share, weighted cost, and the configured
-  weight for each tier, with a `patterns` map for the individual turn patterns.
-  `redirect_unclassified` covers turns outside every configured tier.
-- `rolls` reports count, share, and weighted cost for the six directed adjacent
-  finger pairs, including pairs whose cost is zero.
-- `top_letters` lists the 25 most frequent letters with their key, configured
-  default finger, selected-finger distribution, and weighted strength.
-- `top_bigrams` and `top_trigrams` list the 25 most frequent n-grams with the
-  selected finger sequence, term cost, and category.
-- `finger_strength` reports frequency-weighted mean finger-strength penalty for
-  letters, bigrams, and trigrams, plus the per-finger weighted distribution.
-  The vector comes from the top-level `finger_strength` mapping (zero when it
-  is omitted), so configs can be compared without editing code.
+- `scissor_bands` groups scissors by intrinsic severity: `mild` below `3`, `moderate` from `3` to below `5`, `severe` from `5` to below `8`, and `extreme` at `8` or above. Each band includes its configured multiplier, count, share of corpus bigrams, and frequency-weighted cost. `scissor_categories` retains the existing category breakdown.
+- `redirect_tiers` shows the count, share, weighted cost, and configured weight for each tier, plus a `patterns` map for individual turns. `redirect_unclassified` covers turns not in any configured tier.
+- `rolls` shows the count, share, and weighted cost for the six directed adjacent-finger pairs, including pairs with zero cost.
+- `top_letters` lists the 25 most frequent letters with their key, configured default finger, selected-finger distribution, and weighted strength.
+- `top_bigrams` and `top_trigrams` list the 25 most frequent n-grams with their selected finger sequence, term cost, and category.
+- `finger_strength` reports the frequency-weighted mean finger-strength penalty for letters, bigrams, and trigrams, plus the weighted distribution by finger. The vector comes from the top-level `finger_strength` mapping, or is zero if that mapping is omitted. This makes it possible to compare configs without changing code.
 
-Use the calibration sweep to compare config variants across seeds and both
-corpora:
+Use the calibration sweep to compare config variants across seeds and corpora:
 
 ```sh
 just sweep --seeds 5 --out-json runs/preference_sweep.json
@@ -802,9 +641,7 @@ just sweep --variants sweep_variants.yaml --seeds 10
 just sweep --variants config/experiments/redirect_variants.yaml --seeds 1 --iters 10000
 ```
 
-`utils/preference_sweep.py` accepts a JSON or YAML list (or an object
-with a `variants` list). Each variant has a `name` and optional `overrides`
-using dotted YAML paths:
+`utils/preference_sweep.py` accepts a JSON or YAML list, or an object with a `variants` list. Each variant has a `name` and may have `overrides` using dotted YAML paths:
 
 ```yaml
 - name: baseline
@@ -814,59 +651,29 @@ using dotted YAML paths:
     redirect_tier_weights: [0.0, 0.05, 0.10, 2.0, 3.5, 5.0]
 ```
 
-The script runs `generate` for each variant/seed, analyzes the selected layout
-with both corpora, and writes the generate rows plus the full preference blocks
-to one JSON file. Search budget flags mirror `generate` (`--runs`, `--iters`,
-`--ils`, `--ils-candidates`, `--batch-size`, `--secondary-rounds`,
-`--polish-rounds`, `--time-budget`).
+The script runs `generate` for each variant and seed, analyzes the selected layout with both corpora, and writes the generation rows and full preference blocks to one JSON file. Its search-budget flags match `generate`: `--runs`, `--iters`, `--ils`, `--ils-candidates`, `--batch-size`, `--secondary-rounds`, `--polish-rounds`, and `--time-budget`.
 
 ### Corpus provenance
 
-`analyze` records a `corpus_provenance` block for the primary and secondary corpora. Each entry names the resolved path, corpus kind, configured weight, per-file SHA-1 and combined hash, parser rule id, normalization rule, and n-gram totals. The text report prints a compact summary; `--out-json` contains the full record. Provenance is observational and never changes a score.
+`analyze` records a `corpus_provenance` block for the primary and secondary corpora. Each entry includes the resolved path, corpus kind, configured weight, per-file SHA-1 and combined hash, parser rule ID, normalization rule, and n-gram totals. The text report gives a short summary; `--out-json` contains the full record. Provenance does not affect scores.
 
-`compare` can read an external comparison bundle with `--corpus-json FILE`. The file is a single JSON object with `letters`, `bigrams`, and `trigrams` maps from n-gram strings to counts. This is a comparison-only input: it does not replace the native parser, and the config corpora still drive generation and the shipped baseline.
+`compare` can read an external comparison bundle with `--corpus-json FILE`. The file must be one JSON object with `letters`, `bigrams`, and `trigrams` maps from n-gram strings to counts. This input is only for comparison. It does not replace the native parser, and the config corpora still control generation and the shipped baseline.
 
 ## Known limitations
 
-- **Repository-relative paths.** The default config, model, corpora, and
-  `runs/` output root are resolved by `paths::repo_root()`. It searches the
-  current directory's ancestors for a directory containing both
-  `config/config.yaml` and `Cargo.toml`, then falls back to the build-time
-  repository path (`CARGO_MANIFEST_DIR`). Invoked outside a checkout, a binary
-  still uses the checkout it was built from; an installed or relocated binary
-  needs `--config` plus explicit output paths until a data-directory or
-  output-root option exists. Relative geometry and model-parameter paths in a
-  config resolve from the `config/` directory; corpus entries resolve from the
-  current directory, then the bundled `corpora/` root.
-- **XKB output is US/ANSI-specific.** `xkb` writes symbols for the hard-coded
-  US ANSI rows, includes `us(basic)`, and adds the `AC11`/`LSGT` extra keys.
-  Non-US layouts and non-ANSI physical geometry need manual adaptation. The
-  generated `install.sh` assumes X11 with `setxkbmap` and `xkbcomp`; Wayland
-  compositors are not handled.
-- **Platform support.** Linux is the primary tested platform; CI runs Ubuntu.
-  Other Unix-like systems may work but are not covered by CI. Windows is
-  untested, and the XKB install script is Unix-only.
-- **Report-only heuristics.** Shortcut, human-factors, and some worst-case
-  reports are diagnostic classifications, not scoring terms. `fixed` fingering
-  is likewise a comparison mode, not an optimization target.
-- **Corpus spaces.** Raw text splits at non-letters, and the bundled corpora
-  contain no spaces. Parsed corpora may include spaces in bigrams and trigrams;
-  those are scored as an implicit thumb key, but no default report exercises
-  that path.
+- **Repository-relative paths:** The default config, model, corpora, and `runs/` output root are resolved by `paths::repo_root()`. It searches the current directory's ancestors for a directory containing both `config/config.yaml` and `Cargo.toml`. If none is found, it uses the build-time repository path (`CARGO_MANIFEST_DIR`). Outside a checkout, the binary still uses the checkout it was built from. An installed or relocated binary needs `--config` and explicit output paths until a data-directory or output-root option is available. Relative geometry and model-parameter paths in a config resolve from the `config/` directory. Corpus entries resolve from the current directory, then the bundled `corpora/` root.
+- **XKB output:** `xkb` writes symbols for hard-coded US ANSI rows, includes `us(basic)`, and adds the `AC11` and `LSGT` keys. Non-US layouts and non-ANSI physical geometry need manual changes. The generated `install.sh` assumes X11 with `setxkbmap` and `xkbcomp`. It does not support Wayland compositors.
+- **Platform support:** Linux is the main tested platform, and CI runs Ubuntu. Other Unix-like systems may work but are not covered by CI. Windows is untested. The XKB install script is Unix-only.
+- **Report-only heuristics:** Shortcut, human-factors, and some worst-case reports are diagnostic classifications, not scoring terms. `fixed` fingering is also a comparison mode, not an optimization target.
+- **Corpus spaces:** Raw text splits at non-letters, and the bundled corpora contain no spaces. Parsed corpora may include spaces in bigrams and trigrams. These are scored as an implicit thumb key, but the default report does not exercise that path.
 
 ## Development
 
 ### Toolchain and CI
 
-CI (`.github/workflows/ci.yml`) runs `cargo fmt --check`, Clippy with
-`-D warnings`, the release test suite, and the Python development-tool
-compile/import checks. `rust-toolchain.toml` pins Rust 1.99.1, and
-`requirements.txt` pins the Python tooling dependencies.
+CI (`.github/workflows/ci.yml`) runs `cargo fmt --check`, Clippy with `-D warnings`, the release test suite, and Python development-tool compile and import checks. `rust-toolchain.toml` pins Rust 1.99.1, and `requirements.txt` pins the Python tooling dependencies.
 
-Build artifacts stay in Cargo's `target/` directory for the checkout. If you
-reuse a copied `target/` or work in a shared tree with different file
-ownership, point Cargo at a fresh directory to rule out stale-artifact
-failures:
+Build artifacts stay in the checkout's Cargo `target/` directory. If you reuse a copied `target/` directory or work in a shared tree with different file ownership, use a fresh directory to rule out stale-artifact failures:
 
 ```sh
 CARGO_TARGET_DIR=/tmp/shirolyzer-target cargo test --release
@@ -874,36 +681,29 @@ CARGO_TARGET_DIR=/tmp/shirolyzer-target cargo test --release
 
 ### Tests and the reference model
 
-`just check` runs the tests, the Python development-tool import check,
-`cargo fmt --check`, and `clippy`. The regression
-baselines (`config/baselines/score_baseline.json`, the expected scores in `tests/`) measure
-a fixed reference model, not your live `config.yaml`. The tests build their
-config from `tests/fixtures/config.reference.yaml`, a frozen copy that uses
-`config/model/calibrated.json`, with cross-hand rules and hand restrictions
-stripped at test time.
+`just check` runs the tests, Python development-tool import checks, `cargo fmt --check`, and Clippy.
 
-Editing `config/config.yaml` or the priority tiers therefore never breaks
-the suite. Only change the fixture, and regenerate the baselines
-(`target/release/shirolyzer check-baseline --write`), when you deliberately
-change what the reference model measures.
+Regression baselines (`config/baselines/score_baseline.json` and expected scores in `tests/`) measure a fixed reference model, not the live `config.yaml`. Tests build their config from `tests/fixtures/config.reference.yaml`, a frozen copy that uses `config/model/calibrated.json`. Cross-hand rules and hand restrictions are removed at test time.
+
+Changes to `config/config.yaml` or priority tiers therefore do not break the test suite. Change the fixture and regenerate the baselines with `target/release/shirolyzer check-baseline --write` only when you intend to change what the reference model measures.
 
 ### Performance checks
 
-`just bench` runs the scoring and search benchmark. `just bench-check` sets
-`SHIROLYZER_BENCH_ASSERT=1`, which applies generous regression ceilings to the
-table build, full score, delta swap, quench, full-score quench, anneal, and ILS
-round timings. The ceilings are intentionally loose so they catch order-of-
-magnitude regressions without failing on normal machine variance. Record the
-printed timings with any performance change; the current release reference is
-roughly a 0.1 s table build, 70 ms delta-table build, 75 us full score, 13 us
-delta swap, 0.9 s quench, 6.6 s full-score quench, and 36k anneal iterations
-per second on the development machine.
+`just bench` runs the scoring and search benchmark. `just bench-check` sets `SHIROLYZER_BENCH_ASSERT=1`, which applies generous regression limits to table building, full scoring, delta swaps, quenching, full-score quenching, annealing, and ILS round times.
+
+The limits are intentionally loose. They catch major regressions without failing due to normal machine variation. Record the printed timings with any performance change. Current release reference timings on the development machine are about:
+
+- Table build: `0.1 s`
+- Delta-table build: `70 ms`
+- Full score: `75 us`
+- Delta swap: `13 us`
+- Quench: `0.9 s`
+- Full-score quench: `6.6 s`
+- Annealing: `36k` iterations per second
 
 ### License
 
-The Rust runtime, development tooling, and shipped configuration are MIT
-licensed; see [LICENSE](LICENSE). Bundled corpora have their own provenance and
-licensing terms documented in [corpora/README.md](corpora/README.md).
+The Rust runtime, development tools, and shipped config are MIT licensed. See [LICENSE](LICENSE). Bundled corpora have separate provenance and licensing terms documented in [corpora/README.md](corpora/README.md).
 
 ---
 
